@@ -58,7 +58,9 @@ src/
 │       ├── onlineArtworkService.ts    # MusicBrainz + Cover Art Archive: HTTP, rate limit, tải ảnh
 │       ├── artworkMatchingService.ts  # chấm điểm & chọn candidate (pure functions)
 │       ├── artworkLookupService.ts    # điều phối: tìm → chấm điểm → tải ảnh → ArtworkLookupResult
-│       └── libraryService.ts          # thư viện: library.json + cache ảnh, nguồn sự thật duy nhất
+│       ├── libraryService.ts          # thư viện: library.json + cache ảnh, nguồn sự thật duy nhất
+│       ├── playbackStateService.ts    # playback.json: bài đang nghe, vị trí, hàng đợi, chế độ
+│       └── taskbarService.ts          # nút Previous/Play/Next trên taskbar Windows + tiêu đề cửa sổ
 ├── shared/
 │   └── types.ts                 # type dùng chung main/preload/renderer — CHỈ type, không runtime
 ├── preload/
@@ -71,12 +73,16 @@ src/
         ├── types.ts                 # type riêng renderer (LibraryItem, Notify...)
         ├── hooks/
         │   ├── useLibrary.ts        # thư viện: load, import, remove, tìm / chọn ảnh bìa
-        │   ├── usePlayer.ts         # phát nhạc: bài hiện tại, play/pause, prev/next, auto-next
+        │   ├── usePlayer.ts         # phát nhạc + hàng đợi + lưu / khôi phục trạng thái phát
+        │   ├── useSystemMediaControls.ts # Media Session (phím media, SMTC) + nút taskbar
+        │   ├── useKeyboardShortcuts.ts   # phím tắt trong app (danh sách trong file)
         │   ├── useAudioValue.ts     # đọc 1 giá trị từ audioService (useSyncExternalStore)
         │   └── useToasts.ts
         ├── components/              # Sidebar, LibraryToolbar, SongList, SongRow, PlayerBar,
-        │                            # ArtworkPicker, ArtworkThumb, ToastStack, icons
+        │                            # ArtworkPicker, ArtworkThumb, ToastStack, icons,
+        │                            # QueuePanel, ContextMenu
         ├── services/audioService.ts # bọc <audio>, tách khỏi React
+        ├── services/queue.ts        # logic hàng đợi / shuffle / repeat — HÀM THUẦN, có test
         ├── utils/format.ts
         └── assets/main.css          # theme SAO — mọi màu là CSS variable trong :root
 
@@ -133,6 +139,8 @@ Các bất biến (invariant) phải giữ:
   lưu — chỉ gọi `library:import` (main mở dialog) hoặc thao tác trên bài đã có
   (`assertLibraryPath`). Nếu renderer ghi được vào `library.json`, nó có thể chèn đường dẫn
   tuỳ ý để lần khởi động sau được tự cấp quyền.
+- `playback.json` chứa đường dẫn do **renderer** gửi lên → main chỉ lưu / trả lại, **không bao
+  giờ** dùng nó để cấp quyền phát. Khôi phục bài vẫn đi qua `music:get-audio-source`.
 - Dữ liệu đọc từ `library.json` coi như không tin cậy (file có thể bị sửa tay):
   `parseStoredSong` kiểm tra từng field, `artworkFile` phải khớp `<sha1>.<ext>`.
 - `webContents.setWindowOpenHandler` chặn mọi cửa sổ mới, link ngoài mở bằng
@@ -172,7 +180,7 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
 
 ---
 
-## 6. Trạng thái hiện tại (cập nhật 2026-11-28, sau Phase 3)
+## 6. Trạng thái hiện tại (cập nhật 2026-11-28, sau Phase 4)
 
 ### Đã xong và chạy được
 
@@ -194,8 +202,16 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
   next/prev/auto-next. Nút "Remove" xoá khỏi thư viện (không xoá file trên ổ đĩa).
   Kết quả tìm ảnh (`matched`, `not-found`, người dùng chọn / từ chối) được lưu lại — bài
   `pending` hoặc lỗi mạng sẽ được tìm tiếp ở lần mở app sau.
-- IPC hiện có: `library:get | import | remove | set-artwork | reject-artwork`,
-  `music:get-audio-source | match-artwork`, `system:ping`.
+- **Phát nhạc đầy đủ** (Phase 4): hàng đợi kiểu Spotify (`upNext` của người dùng phát trước,
+  sau đó tới ngữ cảnh thư viện), shuffle, repeat off/all/one, Previous > 3 giây về đầu bài,
+  menu chuột phải (Play / Play next / Add to queue / Remove), panel hàng đợi (kéo thả hoặc
+  Alt+↑/↓ để sắp xếp), phím tắt, Media Session (phím media + SMTC), nút taskbar Windows,
+  tiêu đề cửa sổ theo bài. Mở lại app: khôi phục bài, vị trí, âm lượng, hàng đợi, chế độ —
+  **không tự phát**.
+- IPC: `library:get | import | remove | set-artwork | reject-artwork`,
+  `music:get-audio-source | match-artwork`, `playback:get | save` (invoke),
+  `playback:save-on-exit`, `player:status` (renderer → main, send),
+  `player:command` (main → renderer), `system:ping`.
 
 ### Bug / nợ kỹ thuật còn lại
 
@@ -217,6 +233,18 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
 8. Bài không có tag artist gần như luôn ra `multiple` — đúng theo thiết kế (không đủ thông
    tin để tự quyết), nhưng với thư viện tag kém thì người dùng phải chọn tay nhiều.
 9. Cùng một tên bài import nhiều file sẽ gọi MusicBrainz nhiều lần — chưa cache theo query.
+
+### Kiểm thử tự động UI (đã dùng ở Phase 3–4)
+
+- Build (`npx electron-vite build`) rồi chạy `electron <script>.cjs`: script gọi
+  `app.setPath('userData', <bản sao>)` rồi `require('out/main/index.js')`, sau đó điều khiển
+  cửa sổ qua `webContents.executeJavaScript` / `sendInputEvent` (phím, chuột phải thật).
+  **Luôn dùng BẢN SAO userData** — không ghi vào thư viện thật của người dùng.
+- `capturePage` trả về **khung hình cũ** khi cửa sổ bị che → gọi `setBackgroundThrottling(false)`,
+  `setAlwaysOnTop(true)`, `focus()`, `invalidate()` rồi chờ ~500ms trước khi chụp.
+- `focus()` cửa sổ làm ContextMenu đóng (đóng khi `blur` là thiết kế có chủ đích).
+- Kịch bản test hàng đợi (45 case) và e2e Phase 4 (28 case) hiện nằm ngoài repo — chuyển thành
+  Vitest / Playwright ở Phase 7.
 
 ### Kiến thức về MusicBrainz / Cover Art Archive (đã kiểm chứng, đừng học lại)
 
@@ -282,18 +310,18 @@ Nền móng cho mọi phase sau: các view Album / Artist / Playlist cần có c
 - [x] Danh sách bài dạng bảng gọn (ảnh nhỏ · title · artist · album · thời lượng)
       thay cho card lớn
 - [x] Hiện lỗi cho người dùng (toast) thay vì chỉ `console.error`
-- [ ] **Kiểm tra tay trên UI** — đã kiểm tra tự động bằng ảnh chụp (thư viện, đang phát,
-      cửa sổ hẹp, picker) + đo re-render; chưa có người dùng thử
+- [x] **Kiểm tra tay trên UI** — người dùng xác nhận đạt 2026-11-28
 
-### Phase 4 — Phát nhạc đầy đủ
+### Phase 4 — Phát nhạc đầy đủ ✅
 
-- [ ] Hàng đợi thật: "Play next", "Add to queue", xem / sắp xếp lại hàng đợi
-      (hiện prev/next chỉ là index trong mảng `songs`)
-- [ ] Shuffle, repeat one / repeat all
-- [ ] "Previous" quay về đầu bài nếu đã phát > 3 giây
-- [ ] Nhớ trạng thái khi mở lại app: bài đang phát, vị trí, âm lượng, hàng đợi, shuffle/repeat
-- [ ] Phím tắt trong app (Space, ←/→ tua, Ctrl+←/→ đổi bài…)
-- [ ] Phím media hệ thống + SMTC trên Windows + nút thumbar trên taskbar
+- [x] Hàng đợi thật: "Play next", "Add to queue", xem / sắp xếp lại hàng đợi
+- [x] Shuffle, repeat one / repeat all
+- [x] "Previous" quay về đầu bài nếu đã phát > 3 giây
+- [x] Nhớ trạng thái khi mở lại app: bài đang phát, vị trí, âm lượng, hàng đợi, shuffle/repeat
+- [x] Phím tắt trong app (Space, ←/→ tua, Ctrl+←/→ đổi bài…)
+- [x] Phím media hệ thống + SMTC trên Windows + nút thumbar trên taskbar
+- [ ] **Kiểm tra tay**: phím media thật trên bàn phím / tai nghe, bảng media của Windows (SMTC),
+      nút trên taskbar — tự động chỉ kiểm được là code chạy không lỗi, chưa nhìn thấy tận mắt
 
 ### Phase 5 — Duyệt & import
 

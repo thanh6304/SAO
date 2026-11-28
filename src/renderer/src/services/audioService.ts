@@ -93,6 +93,30 @@ class AudioService {
     }
   }
 
+  /**
+   * Loads a source WITHOUT playing it, optionally at a start position.
+   * Used to restore the last song when the app reopens.
+   */
+  load(source: string, startAt = 0): void {
+    this.audio.src = source
+    this.audio.load()
+
+    if (startAt > 0) {
+      this.audio.addEventListener(
+        'loadedmetadata',
+        () => {
+          if (Number.isFinite(this.audio.duration)) {
+            // Bài ngắn hơn vị trí đã lưu (file bị thay) → về đầu bài
+            this.audio.currentTime = startAt < this.audio.duration ? startAt : 0
+          }
+        },
+        { once: true }
+      )
+    }
+
+    this.updateState('paused')
+  }
+
   pause(): void {
     this.audio.pause()
   }
@@ -130,12 +154,18 @@ class AudioService {
     this.updateState(this.state.status, this.state.error)
   }
 
+  /** Seeks relative to the current position (keyboard ←/→). */
+  seekBy(seconds: number): void {
+    this.seek(this.audio.currentTime + seconds)
+  }
+
   setVolume(volume: number): void {
     if (!Number.isFinite(volume)) {
       return
     }
 
-    this.audio.volume = Math.min(Math.max(volume, 0), 1)
+    // Làm tròn 2 chữ số: cộng dồn 0.05 nhiều lần sinh ra 0.8499999999999999
+    this.audio.volume = Math.round(Math.min(Math.max(volume, 0), 1) * 100) / 100
 
     if (this.audio.volume > 0) {
       this.audio.muted = false
@@ -144,6 +174,10 @@ class AudioService {
 
   toggleMute(): void {
     this.audio.muted = !this.audio.muted
+  }
+
+  setMuted(muted: boolean): void {
+    this.audio.muted = muted
   }
 
   private updateState(status: AudioStatus, error: string | null = null): void {

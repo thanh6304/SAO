@@ -1,14 +1,18 @@
 import { useCallback, useState } from 'react'
 
 import ArtworkPicker from './components/ArtworkPicker'
+import ContextMenu, { type MenuItem } from './components/ContextMenu'
 import LibraryToolbar from './components/LibraryToolbar'
 import PlayerBar from './components/PlayerBar'
+import QueuePanel from './components/QueuePanel'
 import Sidebar from './components/Sidebar'
 import SongList from './components/SongList'
 import ToastStack from './components/ToastStack'
 import { PlusIcon } from './components/icons'
+import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 import { useLibrary } from './hooks/useLibrary'
 import { usePlayer } from './hooks/usePlayer'
+import { useSystemMediaControls } from './hooks/useSystemMediaControls'
 import { useToasts } from './hooks/useToasts'
 import type { LibraryItem } from './types'
 
@@ -16,23 +20,36 @@ import type { LibraryItem } from './types'
 // APP
 // Chỉ ghép layout + nối hook với component. Logic nằm ở hooks/ và services/.
 //
-// ┌──────────┬──────────────────────────┐
-// │ Sidebar  │ LibraryToolbar           │
-// │          │ SongList                 │
-// ├──────────┴──────────────────────────┤
-// │ PlayerBar                           │
-// └─────────────────────────────────────┘
+// ┌──────────┬──────────────────────┬────────────┐
+// │ Sidebar  │ LibraryToolbar       │ QueuePanel │
+// │          │ SongList             │ (bật / tắt)│
+// ├──────────┴──────────────────────┴────────────┤
+// │ PlayerBar                                    │
+// └──────────────────────────────────────────────┘
 // ========================================
+
+interface SongMenu {
+  song: LibraryItem
+  x: number
+  y: number
+}
 
 function App(): React.JSX.Element {
   const { toasts, notify, dismiss } = useToasts()
   const library = useLibrary(notify)
-  const player = usePlayer(library.songs, notify)
+  const player = usePlayer(library.songs, library.loaded, notify)
 
   const [pickerFilePath, setPickerFilePath] = useState<string | null>(null)
+  const [queueOpen, setQueueOpen] = useState(false)
+  const [songMenu, setSongMenu] = useState<SongMenu | null>(null)
+
+  const toggleQueue = useCallback(() => setQueueOpen((open) => !open), [])
+
+  useSystemMediaControls(player)
+  useKeyboardShortcuts(player, toggleQueue)
 
   const { removeSong, findArtwork, selectArtwork, rejectArtwork } = library
-  const { stop, toggleSong } = player
+  const { toggleSong, forgetSong } = player
   const currentFilePath = player.currentSong?.filePath ?? null
 
   // ========================================
@@ -45,20 +62,23 @@ function App(): React.JSX.Element {
     [toggleSong]
   )
 
+  const handleOpenMenu = useCallback(
+    (song: LibraryItem, x: number, y: number): void => setSongMenu({ song, x, y }),
+    []
+  )
+
+  const closeMenu = useCallback(() => setSongMenu(null), [])
+
   const handleRemove = useCallback(
     (song: LibraryItem): void => {
-      // Xoá bài đang phát thì dừng phát trước
-      if (song.filePath === currentFilePath) {
-        stop()
-      }
+      // Dọn khỏi hàng đợi + dừng nếu đang phát, rồi mới xoá khỏi thư viện
+      forgetSong(song.filePath)
 
-      if (song.filePath === pickerFilePath) {
-        setPickerFilePath(null)
-      }
+      setPickerFilePath((current) => (current === song.filePath ? null : current))
 
       void removeSong(song.filePath)
     },
-    [currentFilePath, pickerFilePath, removeSong, stop]
+    [forgetSong, removeSong]
   )
 
   const handleChooseArtwork = useCallback(
@@ -80,12 +100,37 @@ function App(): React.JSX.Element {
     0
   )
 
+  // Menu chuột phải của một bài
+  const menuItems = (song: LibraryItem): MenuItem[] => [
+    {
+      label: song.filePath === currentFilePath && player.isPlaying ? 'Pause' : 'Play',
+      onSelect: () => void toggleSong(song),
+      disabled: !song.available
+    },
+    {
+      label: 'Play next',
+      onSelect: () => player.queuePlayNext(song),
+      disabled: !song.available
+    },
+    {
+      label: 'Add to queue',
+      onSelect: () => player.queueAdd(song),
+      disabled: !song.available
+    },
+    {
+      label: 'Remove from library',
+      onSelect: () => handleRemove(song),
+      danger: true,
+      separatorBefore: true
+    }
+  ]
+
   // ========================================
   // RENDER
   // ========================================
 
   return (
-    <div className="app">
+    <div className={`app${queueOpen ? ' has-queue' : ''}`}>
       <Sidebar songCount={library.songs.length} />
 
       <main className="content">
@@ -102,7 +147,7 @@ function App(): React.JSX.Element {
             currentFilePath={currentFilePath}
             isPlaying={player.isPlaying}
             onToggle={handleToggle}
-            onRemove={handleRemove}
+            onOpenMenu={handleOpenMenu}
             onChooseArtwork={handleChooseArtwork}
             onRetryArtwork={handleRetryArtwork}
           />
@@ -128,7 +173,18 @@ function App(): React.JSX.Element {
         )}
       </main>
 
-      <PlayerBar player={player} />
+      {queueOpen && <QueuePanel player={player} onClose={toggleQueue} />}
+
+      <PlayerBar player={player} queueOpen={queueOpen} onToggleQueue={toggleQueue} />
+
+      {songMenu && (
+        <ContextMenu
+          x={songMenu.x}
+          y={songMenu.y}
+          items={menuItems(songMenu.song)}
+          onClose={closeMenu}
+        />
+      )}
 
       {pickerSong && pickerSong.artworkOptions.length > 0 && (
         <ArtworkPicker

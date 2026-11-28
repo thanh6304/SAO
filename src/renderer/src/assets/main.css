@@ -34,6 +34,7 @@
 
   /* Kích thước */
   --sidebar-width: 220px;
+  --queue-width: 320px;
   --radius-sm: 6px;
   --radius: 10px;
 
@@ -126,6 +127,11 @@ ul {
   height: 100%;
   /* Ứng dụng desktop: không bôi đen chữ khi click */
   user-select: none;
+}
+
+/* Panel hàng đợi mở → thêm cột bên phải */
+.app.has-queue {
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr) var(--queue-width);
 }
 
 .content {
@@ -399,7 +405,7 @@ ul {
   cursor: default;
 }
 
-.song-row.is-missing > :not(.song-row__remove) {
+.song-row.is-missing > :not(.song-row__more) {
   opacity: 0.5;
 }
 
@@ -476,14 +482,14 @@ ul {
   text-align: right;
 }
 
-/* Nút xoá chỉ hiện khi hover / focus vào dòng */
-.song-row__remove {
+/* Nút "⋯" chỉ hiện khi hover / focus vào dòng */
+.song-row__more {
   opacity: 0;
 }
 
-.song-row:hover .song-row__remove,
-.song-row:focus-within .song-row__remove,
-.song-row__remove:focus-visible {
+.song-row:hover .song-row__more,
+.song-row:focus-within .song-row__more,
+.song-row__more:focus-visible {
   opacity: 1;
 }
 
@@ -895,6 +901,11 @@ ul {
   border-left-color: var(--accent);
 }
 
+/* Panel hàng đợi đang mở → toast dời sang trái để không che panel */
+.app.has-queue .toast-stack {
+  right: calc(var(--queue-width) + 20px);
+}
+
 @keyframes toast-in {
   from {
     opacity: 0;
@@ -903,7 +914,255 @@ ul {
 }
 
 /* ========================================
-   13. UTILITIES
+   13. PLAYER BAR — NÚT BẬT / TẮT
+   ======================================== */
+
+.player-bar__right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Shuffle / repeat / queue đang bật: cyan + chấm sáng bên dưới */
+.toggle-button {
+  position: relative;
+}
+
+.toggle-button.is-active {
+  color: var(--accent);
+}
+
+.toggle-button.is-active::after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 6px var(--accent-glow);
+}
+
+.link-button {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.link-button:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* ========================================
+   14. QUEUE PANEL
+   ======================================== */
+
+.queue-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg-raised);
+  border-left: 1px solid var(--border);
+}
+
+.queue-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 12px 10px 20px;
+}
+
+.queue-panel__title {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.queue-panel__body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 0 8px 20px;
+  overflow-y: auto;
+}
+
+.queue-panel__section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: 8px;
+}
+
+.queue-panel__section-title {
+  padding: 0 12px 6px;
+  color: var(--text-faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+}
+
+.queue-panel__empty {
+  padding: 4px 12px;
+  color: var(--text-faint);
+  font-size: 13px;
+}
+
+.queue-panel__list {
+  list-style: none;
+}
+
+.queue-item {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-sm);
+  transition: background 100ms;
+}
+
+.queue-item:hover {
+  background: var(--surface);
+}
+
+.queue-item__main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+}
+
+.queue-item__main:disabled {
+  cursor: default;
+}
+
+.queue-item__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.queue-item__title,
+.queue-item__artist {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.queue-item__title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.queue-item__title.is-current {
+  color: var(--accent);
+}
+
+.queue-item__artist,
+.queue-item__duration {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.queue-item__duration {
+  font-variant-numeric: tabular-nums;
+}
+
+.queue-item__handle {
+  display: flex;
+  padding-left: 4px;
+  color: var(--text-faint);
+  cursor: grab;
+}
+
+.queue-item__remove {
+  width: 28px;
+  height: 28px;
+  opacity: 0;
+}
+
+.queue-item:hover .queue-item__remove,
+.queue-item:focus-within .queue-item__remove {
+  opacity: 1;
+}
+
+.queue-item.is-dragging {
+  opacity: 0.4;
+}
+
+/* Vạch cyan chỉ chỗ sẽ thả */
+.queue-item.is-drop-target {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+/* ========================================
+   15. CONTEXT MENU
+   ======================================== */
+
+.context-menu {
+  position: fixed;
+  z-index: 40;
+  min-width: 190px;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), 0 0 12px rgba(85, 207, 255, 0.12);
+}
+
+.context-menu__item {
+  display: block;
+  width: 100%;
+  padding: 7px 12px;
+  border-radius: 4px;
+  text-align: left;
+}
+
+.context-menu__item:hover:not(:disabled),
+.context-menu__item:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+}
+
+.context-menu__item:disabled {
+  color: var(--text-faint);
+}
+
+.context-menu__item.is-danger {
+  color: var(--danger);
+}
+
+.context-menu__separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+
+/* Cửa sổ hẹp: panel hàng đợi đè lên nội dung thay vì chiếm cột */
+@media (max-width: 1000px) {
+  .app.has-queue {
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  }
+
+  .queue-panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 84px;
+    z-index: 15;
+    width: min(var(--queue-width), 90vw);
+    box-shadow: -12px 0 32px rgba(0, 0, 0, 0.45);
+  }
+}
+
+/* ========================================
+   16. UTILITIES
    ======================================== */
 
 .text-muted {

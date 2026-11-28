@@ -82,3 +82,53 @@ export function SongsIcon(props: IconProps): React.JSX.Element {
 export function WarningIcon(props: IconProps): React.JSX.Element {
   return <Svg {...props}><path d="M12 3 2 20h20zm-1 6h2v6h-2zm0 7.5h2v2h-2z" /></Svg>
 }
+
+export function ShuffleIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Svg {...props}>
+      <path d="M17 4.5 20.5 8 17 11.5V9h-1.6c-1.1 0-2 .5-2.66 1.4L8.94 15.6A5.3 5.3 0 0 1 4.6 18H3v-2h1.6c1.1 0 2-.5 2.66-1.4l3.8-5.2A5.3 5.3 0 0 1 15.4 7H17z" />
+      <path d="M3 6h1.6c1.6 0 3.06.68 4.1 1.8L7.4 9.4A3.3 3.3 0 0 0 4.6 8H3zM17 12.5l3.5 3.5-3.5 3.5V17h-1.6a5.3 5.3 0 0 1-4.1-1.8l1.3-1.6c.66.86 1.66 1.4 2.8 1.4H17z" />
+    </Svg>
+  )
+}
+
+export function RepeatIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Svg {...props}>
+      <path d="M17 3.5 20.5 7 17 10.5V8H7a2 2 0 0 0-2 2v2H3v-2a4 4 0 0 1 4-4h10zM7 20.5 3.5 17 7 13.5V16h10a2 2 0 0 0 2-2v-2h2v2a4 4 0 0 1-4 4H7z" />
+    </Svg>
+  )
+}
+
+export function RepeatOneIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Svg {...props}>
+      <path d="M17 3.5 20.5 7 17 10.5V8H7a2 2 0 0 0-2 2v2H3v-2a4 4 0 0 1 4-4h10zM7 20.5 3.5 17 7 13.5V16h10a2 2 0 0 0 2-2v-2h2v2a4 4 0 0 1-4 4H7z" />
+      <path d="M11.2 10.2 13 9.5h.6v5h-1.4v-3.3l-1 .35z" />
+    </Svg>
+  )
+}
+
+export function QueueIcon(props: IconProps): React.JSX.Element {
+  return <Svg {...props}><path d="M3 5h14v2H3zM3 10h14v2H3zM3 15h8v2H3zM14 14.5v6l5-3z" /></Svg>
+}
+
+export function MoreIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Svg {...props}>
+      <circle cx="5.5" cy="12" r="1.8" />
+      <circle cx="12" cy="12" r="1.8" />
+      <circle cx="18.5" cy="12" r="1.8" />
+    </Svg>
+  )
+}
+
+export function DragHandleIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Svg {...props}>
+      <circle cx="9" cy="6" r="1.5" /><circle cx="15" cy="6" r="1.5" />
+      <circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" />
+      <circle cx="9" cy="18" r="1.5" /><circle cx="15" cy="18" r="1.5" />
+    </Svg>
+  )
+}

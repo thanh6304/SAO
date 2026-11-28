@@ -1,4 +1,11 @@
-import type { ArtworkLookupResult, ImportResult, LibrarySong } from '../shared/types'
+import type {
+  ArtworkLookupResult,
+  ImportResult,
+  LibrarySong,
+  PlaybackSnapshot,
+  PlayerCommand,
+  PlayerStatus
+} from '../shared/types'
 
 interface SAOApi {
   system: {
@@ -16,6 +23,17 @@ interface SAOApi {
   music: {
     getAudioSource: (filePath: string) => Promise<string>
     matchArtwork: (filePath: string) => Promise<ArtworkLookupResult>
+  }
+
+  playback: {
+    get: () => Promise<PlaybackSnapshot | null>
+    save: (snapshot: PlaybackSnapshot) => Promise<void>
+    saveOnExit: (snapshot: PlaybackSnapshot) => void
+  }
+
+  player: {
+    reportStatus: (status: PlayerStatus) => void
+    onCommand: (listener: (command: PlayerCommand) => void) => () => void
   }
 }
 

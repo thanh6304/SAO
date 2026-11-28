@@ -3,7 +3,7 @@ import { memo } from 'react'
 import type { LibraryItem } from '../types'
 import { formatDuration } from '../utils/format'
 import ArtworkThumb from './ArtworkThumb'
-import { CloseIcon, PlayIcon, WarningIcon } from './icons'
+import { MoreIcon, PlayIcon, WarningIcon } from './icons'
 
 // ========================================
 // SONG ROW
@@ -17,7 +17,7 @@ interface SongRowProps {
   isPlaying: boolean
 
   onToggle: (song: LibraryItem) => void
-  onRemove: (song: LibraryItem) => void
+  onOpenMenu: (song: LibraryItem, x: number, y: number) => void
   onChooseArtwork: (song: LibraryItem) => void
   onRetryArtwork: (song: LibraryItem) => void
 }
@@ -33,7 +33,7 @@ function SongRow({
   isCurrent,
   isPlaying,
   onToggle,
-  onRemove,
+  onOpenMenu,
   onChooseArtwork,
   onRetryArtwork
 }: SongRowProps): React.JSX.Element {
@@ -59,6 +59,17 @@ function SongRow({
       aria-label={label}
       aria-disabled={!song.available}
       onClick={() => onToggle(song)}
+      onContextMenu={(event) => {
+        event.preventDefault()
+
+        // Phím Menu / Shift+F10 không có toạ độ chuột → mở ngay dưới dòng
+        if (event.clientX === 0 && event.clientY === 0) {
+          const rect = event.currentTarget.getBoundingClientRect()
+          onOpenMenu(song, rect.left + 48, rect.bottom)
+        } else {
+          onOpenMenu(song, event.clientX, event.clientY)
+        }
+      }}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
@@ -135,16 +146,18 @@ function SongRow({
 
       <button
         type="button"
-        className="icon-button song-row__remove"
-        aria-label={`Remove ${song.title} from library`}
-        title="Remove from library (the file stays on disk)"
+        className="icon-button song-row__more"
+        aria-label={`More options for ${song.title}`}
+        aria-haspopup="menu"
+        title="More options"
         onClick={(event) => {
           stop(event)
-          onRemove(song)
+          const rect = event.currentTarget.getBoundingClientRect()
+          onOpenMenu(song, rect.left, rect.bottom + 4)
         }}
         onKeyDown={stop}
       >
-        <CloseIcon size={16} />
+        <MoreIcon size={18} />
       </button>
     </li>
   )

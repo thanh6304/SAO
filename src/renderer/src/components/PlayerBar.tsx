@@ -9,6 +9,10 @@ import {
   PauseIcon,
   PlayIcon,
   PreviousIcon,
+  QueueIcon,
+  RepeatIcon,
+  RepeatOneIcon,
+  ShuffleIcon,
   VolumeIcon
 } from './icons'
 
@@ -52,6 +56,12 @@ function PlaybackProgress({ enabled }: { enabled: boolean }): React.JSX.Element 
 // 2. VOLUME
 // ========================================
 
+const repeatLabels = {
+  off: 'Repeat: off',
+  all: 'Repeat: all',
+  one: 'Repeat: one song'
+} as const
+
 function VolumeControl(): React.JSX.Element {
   const volume = useAudioValue((state) => state.volume)
   const muted = useAudioValue((state) => state.muted)
@@ -92,9 +102,11 @@ function VolumeControl(): React.JSX.Element {
 
 interface PlayerBarProps {
   player: Player
+  queueOpen: boolean
+  onToggleQueue: () => void
 }
 
-function PlayerBar({ player }: PlayerBarProps): React.JSX.Element {
+function PlayerBar({ player, queueOpen, onToggleQueue }: PlayerBarProps): React.JSX.Element {
   const song = player.currentSong
   const hasSong = song !== undefined
 
@@ -120,11 +132,22 @@ function PlayerBar({ player }: PlayerBarProps): React.JSX.Element {
         <div className="player-bar__controls">
           <button
             type="button"
+            className={`icon-button toggle-button${player.shuffle ? ' is-active' : ''}`}
+            onClick={player.toggleShuffle}
+            aria-pressed={player.shuffle}
+            aria-label="Shuffle"
+            title={`Shuffle: ${player.shuffle ? 'on' : 'off'} (S)`}
+          >
+            <ShuffleIcon size={18} />
+          </button>
+
+          <button
+            type="button"
             className="icon-button"
             onClick={player.playPrevious}
-            disabled={!player.previousSong}
+            disabled={!player.hasPrevious}
             aria-label="Previous song"
-            title="Previous"
+            title="Previous (Ctrl + ←)"
           >
             <PreviousIcon />
           </button>
@@ -135,7 +158,7 @@ function PlayerBar({ player }: PlayerBarProps): React.JSX.Element {
             onClick={() => void player.togglePlayback()}
             disabled={!hasSong}
             aria-label={player.isPlaying ? 'Pause' : 'Play'}
-            title={player.isPlaying ? 'Pause' : 'Play'}
+            title={`${player.isPlaying ? 'Pause' : 'Play'} (Space)`}
           >
             {player.isPlaying ? <PauseIcon size={22} /> : <PlayIcon size={22} />}
           </button>
@@ -144,18 +167,41 @@ function PlayerBar({ player }: PlayerBarProps): React.JSX.Element {
             type="button"
             className="icon-button"
             onClick={player.playNext}
-            disabled={!player.nextSong}
+            disabled={!player.hasNext}
             aria-label="Next song"
-            title="Next"
+            title="Next (Ctrl + →)"
           >
             <NextIcon />
+          </button>
+
+          <button
+            type="button"
+            className={`icon-button toggle-button${player.repeat !== 'off' ? ' is-active' : ''}`}
+            onClick={player.cycleRepeat}
+            aria-label={repeatLabels[player.repeat]}
+            title={`${repeatLabels[player.repeat]} (R)`}
+          >
+            {player.repeat === 'one' ? <RepeatOneIcon size={18} /> : <RepeatIcon size={18} />}
           </button>
         </div>
 
         <PlaybackProgress enabled={hasSong} />
       </div>
 
-      <VolumeControl />
+      <div className="player-bar__right">
+        <button
+          type="button"
+          className={`icon-button toggle-button${queueOpen ? ' is-active' : ''}`}
+          onClick={onToggleQueue}
+          aria-pressed={queueOpen}
+          aria-label="Queue"
+          title="Queue (Q)"
+        >
+          <QueueIcon size={18} />
+        </button>
+
+        <VolumeControl />
+      </div>
     </footer>
   )
 }

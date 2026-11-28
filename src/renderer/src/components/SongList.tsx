@@ -11,7 +11,7 @@ interface SongListProps {
   isPlaying: boolean
 
   onToggle: (song: LibraryItem) => void
-  onRemove: (song: LibraryItem) => void
+  onOpenMenu: (song: LibraryItem, x: number, y: number) => void
   onChooseArtwork: (song: LibraryItem) => void
   onRetryArtwork: (song: LibraryItem) => void
 }
@@ -21,7 +21,7 @@ function SongList({
   currentFilePath,
   isPlaying,
   onToggle,
-  onRemove,
+  onOpenMenu,
   onChooseArtwork,
   onRetryArtwork
 }: SongListProps): React.JSX.Element {
@@ -48,7 +48,7 @@ function SongList({
               isCurrent={isCurrent}
               isPlaying={isCurrent && isPlaying}
               onToggle={onToggle}
-              onRemove={onRemove}
+              onOpenMenu={onOpenMenu}
               onChooseArtwork={onChooseArtwork}
               onRetryArtwork={onRetryArtwork}
             />

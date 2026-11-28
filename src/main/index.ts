@@ -27,6 +27,18 @@ import type { ImportResult } from '../shared/types'
 import { lookupArtwork } from './services/artworkLookupService'
 
 import {
+  loadPlaybackState,
+  parsePlaybackSnapshot,
+  resumePlaybackStateWrites,
+  savePlaybackState,
+  savePlaybackStateSync
+} from './services/playbackStateService'
+
+import { parsePlayerStatus, updateTaskbar } from './services/taskbarService'
+
+import type { PlayerCommand } from '../shared/types'
+
+import {
   addSongs,
   getLibrarySongs,
   getStoredFilePaths,
@@ -135,9 +147,18 @@ function assertLibraryPath(filePath: unknown): string {
 // CREATE MAIN WINDOW
 // ========================================
 
+// Cửa sổ chính — dùng để gửi lệnh từ nút taskbar về renderer
+let mainWindow: BrowserWindow | null = null
+
+function sendPlayerCommand(command: PlayerCommand): void {
+  mainWindow?.webContents.send('player:command', command)
+}
+
 function createWindow(): void {
 
-  const mainWindow = new BrowserWindow({
+  resumePlaybackStateWrites()
+
+  mainWindow = new BrowserWindow({
     width: 1180,
     height: 760,
     minWidth: 760,
@@ -155,19 +176,25 @@ function createWindow(): void {
     }
   })
 
-  mainWindow.on('ready-to-show', () => {
-    mainWindow.show()
+  const window = mainWindow
+
+  window.on('ready-to-show', () => {
+    window.show()
   })
 
-  mainWindow.webContents.setWindowOpenHandler((details) => {
+  window.on('closed', () => {
+    if (mainWindow === window) mainWindow = null
+  })
+
+  window.webContents.setWindowOpenHandler((details) => {
     shell.openExternal(details.url)
     return { action: 'deny' }
   })
 
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
+    window.loadURL(process.env['ELECTRON_RENDERER_URL'])
   } else {
-    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+    window.loadFile(join(__dirname, '../renderer/index.html'))
   }
 }
 
@@ -428,6 +455,41 @@ app.whenReady().then(async () => {
     audioSources.set(token, authorizedPath)
 
     return `sao-audio://${token}`
+  })
+
+  // Trạng thái phát đã lưu (bài, vị trí, âm lượng, hàng đợi...)
+  // Chỉ lưu / trả lại — KHÔNG dùng đường dẫn trong đó để cấp quyền phát
+  ipcMain.handle('playback:get', async () => {
+    return await loadPlaybackState()
+  })
+
+  ipcMain.handle('playback:save', async (_, value: unknown) => {
+    const snapshot = parsePlaybackSnapshot(value)
+
+    if (!snapshot) {
+      throw new Error('Invalid playback state')
+    }
+
+    await savePlaybackState(snapshot)
+  })
+
+  // Gửi lúc cửa sổ sắp đóng: ghi đồng bộ vì không còn thời gian chờ
+  ipcMain.on('playback:save-on-exit', (_, value: unknown) => {
+    const snapshot = parsePlaybackSnapshot(value)
+
+    if (snapshot) {
+      savePlaybackStateSync(snapshot)
+    }
+  })
+
+  // Renderer báo trạng thái player → cập nhật nút taskbar + tiêu đề cửa sổ
+  ipcMain.on('player:status', (event, value: unknown) => {
+    const status = parsePlayerStatus(value)
+    const window = BrowserWindow.fromWebContents(event.sender)
+
+    if (status && window) {
+      updateTaskbar(window, status, sendPlayerCommand)
+    }
   })
 
 

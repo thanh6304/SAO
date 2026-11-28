@@ -88,3 +88,39 @@ export interface ImportResult {
   // Tên file không đọc được (hỏng, sai định dạng, không còn tồn tại)
   failed: string[]
 }
+
+// ========================================
+// 4. PLAYBACK
+// ========================================
+
+export type RepeatMode = 'off' | 'all' | 'one'
+
+// Trạng thái phát được lưu để mở lại app vẫn tiếp tục đúng chỗ.
+// CHỨA ĐƯỜNG DẪN DO RENDERER GỬI LÊN → main KHÔNG BAO GIỜ dùng nó để cấp quyền phát.
+export interface PlaybackSnapshot {
+  current: string | null
+  position: number
+
+  volume: number
+  muted: boolean
+
+  shuffle: boolean
+  repeat: RepeatMode
+
+  anchor: string | null
+  upNext: string[]
+  shuffledOrder: string[] | null
+}
+
+// Trạng thái player gửi cho main (nút taskbar, tiêu đề cửa sổ)
+export interface PlayerStatus {
+  hasSong: boolean
+  isPlaying: boolean
+  hasPrevious: boolean
+  hasNext: boolean
+  title: string | null
+  artist: string | null
+}
+
+// Lệnh main gửi cho renderer (bấm nút trên taskbar)
+export type PlayerCommand = 'toggle' | 'previous' | 'next'

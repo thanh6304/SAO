@@ -1,44 +1,53 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import type { PlaybackSnapshot } from '../../../shared/types'
 import { audioService, type AudioStatus } from '../services/audioService'
+import * as Q from '../services/queue'
 import type { LibraryItem, Notify } from '../types'
 import { useAudioValue } from './useAudioValue'
 
 // ========================================
-// 1. HELPERS
+// 1. CONFIGURATION
 // ========================================
 
-// Bài phát được gần nhất trước / sau bài hiện tại (bỏ qua file bị mất)
-function findPlayableSong(
-  songs: LibraryItem[],
-  currentPath: string | null,
-  direction: 1 | -1
-): LibraryItem | undefined {
+// "Previous" sau mốc này thì quay về đầu bài thay vì lùi bài
+const RESTART_THRESHOLD_SECONDS = 3
 
-  const currentIndex = songs.findIndex((song) => song.filePath === currentPath)
+// Số bài "sắp phát từ thư viện" hiện trong panel hàng đợi
+const UPCOMING_LIMIT = 50
 
-  if (currentIndex < 0) return undefined
+// Lưu trạng thái: gom nhiều thay đổi liên tiếp thành một lần ghi
+const SAVE_DEBOUNCE_MS = 800
 
-  for (let index = currentIndex + direction; index >= 0 && index < songs.length; index += direction) {
-    if (songs[index].available) return songs[index]
-  }
+// Đang phát thì lưu vị trí định kỳ (phòng app bị tắt đột ngột)
+const POSITION_SAVE_INTERVAL_MS = 5000
 
-  return undefined
+// ========================================
+// 2. TYPES
+// ========================================
+
+export interface QueueEntry {
+  song: LibraryItem
+
+  // Vị trí trong upNext — dùng cho xoá / sắp xếp lại
+  index: number
 }
 
-// ========================================
-// 2. HOOK
-// ========================================
-
 export interface Player {
-  // Bài đang được nạp vào player (đang phát hoặc tạm dừng)
   currentSong: LibraryItem | undefined
   status: AudioStatus
   isPlaying: boolean
   error: string | null
 
-  previousSong: LibraryItem | undefined
-  nextSong: LibraryItem | undefined
+  hasPrevious: boolean
+  hasNext: boolean
+
+  shuffle: boolean
+  repeat: Q.RepeatMode
+
+  // Hàng đợi người dùng + các bài sắp phát từ thư viện (cho panel)
+  upNext: QueueEntry[]
+  upcoming: LibraryItem[]
 
   playSong: (song: LibraryItem) => Promise<void>
   toggleSong: (song: LibraryItem) => Promise<void>
@@ -46,64 +55,154 @@ export interface Player {
   playPrevious: () => void
   playNext: () => void
   stop: () => void
+
+  toggleShuffle: () => void
+  cycleRepeat: () => void
+
+  queuePlayNext: (song: LibraryItem) => void
+  queueAdd: (song: LibraryItem) => void
+  queueRemove: (index: number) => void
+  queueMove: (from: number, to: number) => void
+  queueClear: () => void
+  playFromQueue: (index: number) => void
+  playFromUpcoming: (song: LibraryItem) => void
+
+  // Bài sắp bị xoá khỏi thư viện → dọn khỏi hàng đợi, dừng nếu đang phát
+  forgetSong: (filePath: string) => void
 }
 
+// ========================================
+// 3. HOOK
 // KHÔNG đọc currentTime ở đây — xem PlaybackProgress
-export function usePlayer(songs: LibraryItem[], notify: Notify): Player {
-  const [playingFilePath, setPlayingFilePath] = useState<string | null>(null)
+// ========================================
+
+export function usePlayer(
+  songs: LibraryItem[],
+  libraryLoaded: boolean,
+  notify: Notify
+): Player {
+
+  const [queue, setQueueState] = useState<Q.QueueState>(Q.initialQueueState)
 
   const status = useAudioValue((state) => state.status)
   const error = useAudioValue((state) => state.error)
 
-  // Bản mới nhất của state, dùng trong callback của audioService
+  // ----------------------------------------
+  // Bản mới nhất của state, cho callback của audioService / IPC / phím tắt
+  // ----------------------------------------
+
+  const queueRef = useRef(queue)
   const songsRef = useRef(songs)
-  const playingFilePathRef = useRef(playingFilePath)
   const notifyRef = useRef(notify)
+
+  // Chưa khôi phục xong thì KHÔNG được lưu — sẽ ghi đè trạng thái cũ bằng state rỗng
+  const restoredRef = useRef(false)
 
   useEffect(() => {
     songsRef.current = songs
-    playingFilePathRef.current = playingFilePath
     notifyRef.current = notify
-  }, [songs, playingFilePath, notify])
+  }, [songs, notify])
 
-  const currentSong = songs.find((song) => song.filePath === playingFilePath)
-  const isPlaying = status === 'playing' || status === 'loading'
+  // Cập nhật ref ngay (không chờ render) để các lệnh gọi liên tiếp thấy state mới
+  const setQueue = useCallback((next: Q.QueueState): void => {
+    queueRef.current = next
+    setQueueState(next)
+  }, [])
 
-  // ========================================
-  // 3. CONTROLS
-  // ========================================
+  // ----------------------------------------
+  // Tra cứu thư viện
+  // ----------------------------------------
 
-  const playSong = useCallback(async (song: LibraryItem): Promise<void> => {
-    if (!song.available) return
+  const songsByPath = useMemo(
+    () => new Map(songs.map((song) => [song.filePath, song])),
+    [songs]
+  )
 
-    try {
-      // Đặt trước để giao diện chuyển ngay sang bài mới
-      setPlayingFilePath(song.filePath)
+  const libraryPaths = useMemo(() => songs.map((song) => song.filePath), [songs])
 
-      const source = await window.api.music.getAudioSource(song.filePath)
-      await audioService.play(source)
-    } catch (playError) {
-      console.error('Unable to play song:', playError)
-      notifyRef.current(`"${song.title}" could not be played.`)
+  const isPlayable = useCallback(
+    (filePath: string): boolean => songsByPath.get(filePath)?.available === true,
+    [songsByPath]
+  )
+
+  // Bản dùng trong callback (đọc qua ref, luôn mới nhất)
+  const getLibrary = useCallback((): { paths: string[]; isPlayable: Q.IsPlayable } => {
+    const byPath = new Map(songsRef.current.map((song) => [song.filePath, song]))
+
+    return {
+      paths: songsRef.current.map((song) => song.filePath),
+      isPlayable: (filePath) => byPath.get(filePath)?.available === true
     }
   }, [])
 
-  const togglePlayback = useCallback(async (): Promise<void> => {
+  // ========================================
+  // 4. LOADING AUDIO
+  // ========================================
+
+  const startPlayback = useCallback(async (filePath: string): Promise<void> => {
+    const song = songsRef.current.find((item) => item.filePath === filePath)
+
     try {
-      if (audioService.getSnapshot().status === 'playing') {
+      const source = await window.api.music.getAudioSource(filePath)
+      await audioService.play(source)
+    } catch (playError) {
+      console.error('Unable to play song:', playError)
+      notifyRef.current(`"${song?.title ?? 'This song'}" could not be played.`)
+    }
+  }, [])
+
+  // Chuyển sang state mới và phát bài `current` của nó
+  const goTo = useCallback(
+    (next: Q.QueueState): void => {
+      setQueue(next)
+
+      if (next.current) {
+        void startPlayback(next.current)
+      }
+    },
+    [setQueue, startPlayback]
+  )
+
+  // ========================================
+  // 5. CONTROLS
+  // ========================================
+
+  const playSong = useCallback(
+    async (song: LibraryItem): Promise<void> => {
+      if (!song.available) return
+
+      const next = Q.startFrom(queueRef.current, getLibrary().paths, song.filePath)
+
+      setQueue(next)
+      await startPlayback(song.filePath)
+    },
+    [getLibrary, setQueue, startPlayback]
+  )
+
+  const togglePlayback = useCallback(async (): Promise<void> => {
+    const { status: currentStatus } = audioService.getSnapshot()
+
+    try {
+      if (currentStatus === 'playing' || currentStatus === 'loading') {
         audioService.pause()
+      } else if (currentStatus === 'idle' && queueRef.current.current) {
+        // Đã dừng hẳn (vd. sau khi xoá bài) nhưng còn bài trong state → phát lại
+        await startPlayback(queueRef.current.current)
+      } else if (currentStatus === 'ended') {
+        audioService.seek(0)
+        await audioService.resume()
       } else {
         await audioService.resume()
       }
     } catch (resumeError) {
       console.error('Unable to resume song:', resumeError)
     }
-  }, [])
+  }, [startPlayback])
 
   // Bấm vào bài đang phát = play / pause, bấm bài khác = phát bài đó
   const toggleSong = useCallback(
     async (song: LibraryItem): Promise<void> => {
-      if (song.filePath === playingFilePathRef.current && audioService.getSnapshot().status !== 'idle') {
+      if (song.filePath === queueRef.current.current && audioService.getSnapshot().status !== 'idle') {
         await togglePlayback()
         return
       }
@@ -115,39 +214,343 @@ export function usePlayer(songs: LibraryItem[], notify: Notify): Player {
 
   const stop = useCallback((): void => {
     audioService.stop()
-    setPlayingFilePath(null)
-  }, [])
-
-  const previousSong = findPlayableSong(songs, playingFilePath, -1)
-  const nextSong = findPlayableSong(songs, playingFilePath, 1)
+    setQueue({ ...queueRef.current, current: null })
+  }, [setQueue])
 
   const playPrevious = useCallback((): void => {
-    const song = findPlayableSong(songsRef.current, playingFilePathRef.current, -1)
+    // Đã nghe được một đoạn → quay về đầu bài
+    if (queueRef.current.current && audioService.getSnapshot().currentTime > RESTART_THRESHOLD_SECONDS) {
+      audioService.seek(0)
+      return
+    }
 
-    if (song) void playSong(song)
-  }, [playSong])
+    const library = getLibrary()
+    const previous = Q.retreat(queueRef.current, library.paths, library.isPlayable)
+
+    if (previous) {
+      goTo(previous)
+    } else if (queueRef.current.current) {
+      // Bài đầu tiên → quay về đầu bài
+      audioService.seek(0)
+    }
+  }, [getLibrary, goTo])
 
   const playNext = useCallback((): void => {
-    const song = findPlayableSong(songsRef.current, playingFilePathRef.current, 1)
+    const library = getLibrary()
+    const next = Q.advance(queueRef.current, library.paths, library.isPlayable, false)
 
-    if (song) void playSong(song)
-  }, [playSong])
+    if (next) goTo(next)
+  }, [getLibrary, goTo])
 
-  // Hết bài thì tự phát bài kế tiếp
-  useEffect(() => audioService.onEnded(playNext), [playNext])
+  // Hết bài: repeat one → phát lại; còn bài → phát tiếp; hết danh sách → dừng ở bài cuối
+  useEffect(
+    () =>
+      audioService.onEnded(() => {
+        const library = getLibrary()
+        const next = Q.advance(queueRef.current, library.paths, library.isPlayable, true)
+
+        if (!next) return
+
+        if (next === queueRef.current) {
+          audioService.seek(0)
+          void audioService.resume()
+          return
+        }
+
+        goTo(next)
+      }),
+    [getLibrary, goTo]
+  )
+
+  // ========================================
+  // 6. MODES & USER QUEUE
+  // ========================================
+
+  const toggleShuffle = useCallback((): void => {
+    setQueue(Q.toggleShuffle(queueRef.current, getLibrary().paths))
+  }, [getLibrary, setQueue])
+
+  const cycleRepeat = useCallback((): void => {
+    setQueue(Q.cycleRepeat(queueRef.current))
+  }, [setQueue])
+
+  // Thêm vào hàng đợi khi chưa phát gì → phát luôn
+  const enqueue = useCallback(
+    (song: LibraryItem, position: 'next' | 'end'): void => {
+      if (!song.available) return
+
+      if (!queueRef.current.current) {
+        void playSong(song)
+        return
+      }
+
+      setQueue(
+        position === 'next'
+          ? Q.playNext(queueRef.current, song.filePath)
+          : Q.addToQueue(queueRef.current, song.filePath)
+      )
+
+      notifyRef.current(
+        position === 'next' ? `"${song.title}" will play next.` : `"${song.title}" added to queue.`,
+        'info'
+      )
+    },
+    [playSong, setQueue]
+  )
+
+  const queuePlayNext = useCallback((song: LibraryItem) => enqueue(song, 'next'), [enqueue])
+  const queueAdd = useCallback((song: LibraryItem) => enqueue(song, 'end'), [enqueue])
+
+  const queueRemove = useCallback((index: number): void => {
+    setQueue(Q.removeFromQueue(queueRef.current, index))
+  }, [setQueue])
+
+  const queueMove = useCallback((from: number, to: number): void => {
+    setQueue(Q.moveInQueue(queueRef.current, from, to))
+  }, [setQueue])
+
+  const queueClear = useCallback((): void => {
+    setQueue(Q.clearQueue(queueRef.current))
+  }, [setQueue])
+
+  // Bấm một bài trong hàng đợi → nhảy tới đó, bỏ các bài đứng trước nó
+  const playFromQueue = useCallback(
+    (index: number): void => {
+      const state = queueRef.current
+      const filePath = state.upNext[index]
+
+      if (!filePath || !getLibrary().isPlayable(filePath)) return
+
+      goTo({ ...state, current: filePath, upNext: state.upNext.slice(index + 1) })
+    },
+    [getLibrary, goTo]
+  )
+
+  // Bấm một bài "sắp phát từ thư viện" → ngữ cảnh nhảy tới đó, giữ nguyên hàng đợi
+  const playFromUpcoming = useCallback(
+    (song: LibraryItem): void => {
+      if (!song.available) return
+
+      goTo({ ...queueRef.current, current: song.filePath, anchor: song.filePath })
+    },
+    [goTo]
+  )
+
+  const forgetSong = useCallback(
+    (filePath: string): void => {
+      const paths = getLibrary().paths
+
+      if (queueRef.current.current === filePath) {
+        audioService.stop()
+      }
+
+      setQueue(Q.pruneRemoved(queueRef.current, paths, paths.filter((item) => item !== filePath)))
+    },
+    [getLibrary, setQueue]
+  )
+
+  // ========================================
+  // 7. PERSISTENCE
+  // ========================================
+
+  const buildSnapshot = useCallback((): PlaybackSnapshot => {
+    const state = queueRef.current
+    const audio = audioService.getSnapshot()
+
+    return {
+      current: state.current,
+      position: state.current ? audio.currentTime : 0,
+      volume: audio.volume,
+      muted: audio.muted,
+      shuffle: state.shuffle,
+      repeat: state.repeat,
+      anchor: state.anchor,
+      upNext: state.upNext,
+      shuffledOrder: state.shuffledOrder
+    }
+  }, [])
+
+  // Khôi phục khi thư viện đã tải xong (cần thư viện để biết bài nào còn tồn tại)
+  useEffect(() => {
+    if (!libraryLoaded || restoredRef.current) return
+
+    let cancelled = false
+
+    window.api.playback
+      .get()
+      .then(async (snapshot) => {
+        if (cancelled || restoredRef.current) return
+
+        restoredRef.current = true
+
+        if (!snapshot) return
+
+        audioService.setVolume(snapshot.volume)
+        audioService.setMuted(snapshot.muted)
+
+        // Bỏ các bài không còn trong thư viện
+        const paths = songsRef.current.map((song) => song.filePath)
+        const restored = Q.pruneRemoved(
+          {
+            current: snapshot.current,
+            anchor: snapshot.anchor,
+            upNext: snapshot.upNext,
+            shuffle: snapshot.shuffle,
+            repeat: snapshot.repeat,
+            shuffledOrder: snapshot.shuffledOrder
+          },
+          paths,
+          paths
+        )
+
+        const currentSong = songsRef.current.find((song) => song.filePath === restored.current)
+
+        if (!currentSong?.available) {
+          setQueue({ ...restored, current: null })
+          return
+        }
+
+        setQueue(restored)
+
+        // Nạp lại bài cũ ở đúng vị trí, KHÔNG tự phát
+        try {
+          const source = await window.api.music.getAudioSource(currentSong.filePath)
+          audioService.load(source, snapshot.position)
+        } catch (loadError) {
+          console.error('Cannot restore last song:', loadError)
+          setQueue({ ...restored, current: null })
+        }
+      })
+      .catch((loadError) => {
+        console.error('Cannot load playback state:', loadError)
+        restoredRef.current = true
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [libraryLoaded, setQueue])
+
+  // Lưu: khi hàng đợi / chế độ đổi, khi âm lượng / play-pause đổi, định kỳ khi đang phát,
+  // và lần cuối khi đóng cửa sổ
+  useEffect(() => {
+    let saveTimer: number | undefined
+
+    const save = (): void => {
+      if (!restoredRef.current) return
+
+      window.api.playback.save(buildSnapshot()).catch((saveError) => {
+        console.error('Cannot save playback state:', saveError)
+      })
+    }
+
+    const scheduleSave = (): void => {
+      window.clearTimeout(saveTimer)
+      saveTimer = window.setTimeout(save, SAVE_DEBOUNCE_MS)
+    }
+
+    // Âm lượng / mute / trạng thái phát đổi → lưu
+    let last = audioService.getSnapshot()
+
+    const unsubscribe = audioService.onChange(() => {
+      const now = audioService.getSnapshot()
+
+      if (now.volume !== last.volume || now.muted !== last.muted || now.status !== last.status) {
+        scheduleSave()
+      }
+
+      last = now
+    })
+
+    const positionTimer = window.setInterval(() => {
+      if (audioService.getSnapshot().status === 'playing') save()
+    }, POSITION_SAVE_INTERVAL_MS)
+
+    const saveOnExit = (): void => {
+      if (restoredRef.current) window.api.playback.saveOnExit(buildSnapshot())
+    }
+
+    window.addEventListener('beforeunload', saveOnExit)
+
+    return () => {
+      window.clearTimeout(saveTimer)
+      window.clearInterval(positionTimer)
+      window.removeEventListener('beforeunload', saveOnExit)
+      unsubscribe()
+    }
+  }, [buildSnapshot])
+
+  // Hàng đợi / chế độ đổi → lưu (debounce)
+  useEffect(() => {
+    if (!restoredRef.current) return
+
+    const timer = window.setTimeout(() => {
+      window.api.playback.save(buildSnapshot()).catch((saveError) => {
+        console.error('Cannot save playback state:', saveError)
+      })
+    }, SAVE_DEBOUNCE_MS)
+
+    return () => window.clearTimeout(timer)
+  }, [queue, buildSnapshot])
+
+  // ========================================
+  // 8. DERIVED VIEW STATE
+  // ========================================
+
+  const currentSong = queue.current ? songsByPath.get(queue.current) : undefined
+  const isPlaying = status === 'playing' || status === 'loading'
+
+  // Có bài trong player thì "Previous" luôn dùng được (ít nhất là quay về đầu bài)
+  const hasPrevious = currentSong !== undefined
+  const hasNext = useMemo(
+    () => Q.advance(queue, libraryPaths, isPlayable, false) !== null,
+    [queue, libraryPaths, isPlayable]
+  )
+
+  const upNext = useMemo(
+    () =>
+      queue.upNext.flatMap((filePath, index): QueueEntry[] => {
+        const song = songsByPath.get(filePath)
+
+        return song ? [{ song, index }] : []
+      }),
+    [queue.upNext, songsByPath]
+  )
+
+  const upcoming = useMemo(
+    () =>
+      Q.upcomingFromContext(queue, libraryPaths, isPlayable, UPCOMING_LIMIT)
+        .map((filePath) => songsByPath.get(filePath))
+        .filter((song): song is LibraryItem => song !== undefined),
+    [queue, libraryPaths, isPlayable, songsByPath]
+  )
 
   return {
     currentSong,
     status,
     isPlaying,
     error,
-    previousSong,
-    nextSong,
+    hasPrevious,
+    hasNext,
+    shuffle: queue.shuffle,
+    repeat: queue.repeat,
+    upNext,
+    upcoming,
     playSong,
     toggleSong,
     togglePlayback,
     playPrevious,
     playNext,
-    stop
+    stop,
+    toggleShuffle,
+    cycleRepeat,
+    queuePlayNext,
+    queueAdd,
+    queueRemove,
+    queueMove,
+    queueClear,
+    playFromQueue,
+    playFromUpcoming,
+    forgetSong
   }
 }
