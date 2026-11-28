@@ -670,7 +670,7 @@ Thiếu tính năng này thì mọi thao tác trên thư viện lớn phải l�
 
 - [x] Dán link → bài mang tên video, nằm chung thư viện / playlist / hàng đợi
 - [x] Phát bằng trình phát chính thức (đã thử với YouTube thật: video công khai phát được)
-- [ ] **Kiểm tra tay**: MV hay nghe (nhiều MV chính thức cấm nhúng — phải thấy thông báo và nút mở YouTube);
+- [ ] **Kiểm tra tay**: MV hay nghe (video nào bị cấm nhúng thì phải thấy thông báo và nút mở YouTube);
       quảng cáo hiển thị bình thường; nghe được tiếng; thu nhỏ cửa sổ thì tạm dừng; bản cài đặt chạy được
 
 ### Phase 15 — Đồng bộ online (desktop)
