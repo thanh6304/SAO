@@ -102,6 +102,9 @@ export interface ImportResult {
 
   // Dừng sớm vì quá nhiều file (giới hạn trong scanService)
   truncated: boolean
+
+  // Đọc được nhưng không phát được, vd. "song.m4a (Apple Lossless (ALAC))"
+  unsupported: string[]
 }
 
 // ========================================

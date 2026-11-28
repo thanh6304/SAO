@@ -7,6 +7,35 @@ import type { SongMetadata } from '../../shared/types'
 
 export type { SongMetadata }
 
+// ========================================
+// CODEC CHROMIUM KHÔNG PHÁT ĐƯỢC
+// Đã kiểm tra bằng canPlayType trong Electron 44: KHÔNG có ALAC, AC-3, E-AC-3, DTS.
+// (Có: MP3, AAC, FLAC, Vorbis, Opus, PCM/WAV.) Chuỗi codec theo cách music-metadata đặt tên.
+// ========================================
+
+const UNSUPPORTED_CODECS: Array<[RegExp, string]> = [
+  [/alac|apple lossless/i, 'Apple Lossless (ALAC)'],
+  [/e-?ac-?3/i, 'Dolby Digital Plus (E-AC-3)'],
+  [/(^|[^e-])ac-?3/i, 'Dolby Digital (AC-3)'],
+  [/dts/i, 'DTS']
+]
+
+// Tên dễ đọc của codec không phát được, hoặc null nếu phát được
+export function unsupportedCodecName(codec: string | undefined): string | null {
+  if (!codec) return null
+
+  return UNSUPPORTED_CODECS.find(([pattern]) => pattern.test(codec))?.[1] ?? null
+}
+
+export class UnsupportedFormatError extends Error {
+  constructor(
+    readonly fileName: string,
+    readonly formatName: string
+  ) {
+    super(`${fileName} uses ${formatName}, which cannot be played`)
+  }
+}
+
 // 2. Đọc Metadata và Album Artwork
 export async function getSongMetadata(
   filePath: string
@@ -23,6 +52,14 @@ export async function getSongMetadata(
 
   if (!codec && !sampleRate && !duration) {
     throw new Error(`Not a valid audio file: ${basename(filePath)}`)
+  }
+
+  // Đọc được nhưng Chromium không phát được (vd. .m4a chứa ALAC) → từ chối ngay lúc import,
+  // thay vì để người dùng bấm phát rồi mới gặp lỗi khó hiểu
+  const unsupported = unsupportedCodecName(codec)
+
+  if (unsupported) {
+    throw new UnsupportedFormatError(basename(filePath), unsupported)
   }
 
   // 4. Tìm ảnh bìa trong file nhạc

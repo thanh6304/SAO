@@ -131,3 +131,25 @@ describe('parsePlaybackSnapshot', () => {
     expect(parsePlaybackSnapshot(null)).toBeNull()
   })
 })
+
+// ========================================
+// Codec Chromium không phát được (ALAC trong .m4a...)
+// ========================================
+
+describe('unsupportedCodecName', async () => {
+  const { unsupportedCodecName } = await import('../../src/main/services/metadataService')
+
+  it.each([
+    ['ALAC', 'Apple Lossless (ALAC)'],
+    ['Apple Lossless Audio Codec', 'Apple Lossless (ALAC)'],
+    ['AC-3', 'Dolby Digital (AC-3)'],
+    ['E-AC-3', 'Dolby Digital Plus (E-AC-3)'],
+    ['DTS', 'DTS']
+  ])('%s → không phát được (%s)', (codec, name) => {
+    expect(unsupportedCodecName(codec)).toBe(name)
+  })
+
+  it.each(['MPEG 1 Layer 3', 'MPEG-4/AAC', 'FLAC', 'Vorbis I', 'Opus', 'PCM', undefined])('%s → phát được', (codec) => {
+    expect(unsupportedCodecName(codec)).toBeNull()
+  })
+})

@@ -254,11 +254,17 @@ export function useLibrary(notify: Notify): Library {
           )
         }
 
+        if (result.unsupported.length > 0) {
+          notifyRef.current(
+            `${result.unsupported.length} file(s) use a format this player can't play yet: ${formatFileList(result.unsupported)}`
+          )
+        }
+
         if (result.truncated) {
           notifyRef.current('That folder has too many files — only the first 50,000 were imported.')
         }
 
-        if (result.skipped > 0 && added.length === 0 && result.failed.length === 0) {
+        if (result.skipped > 0 && added.length === 0 && result.failed.length === 0 && result.unsupported.length === 0) {
           notifyRef.current('Those songs are already in your library.', 'info')
         }
       } catch (error) {

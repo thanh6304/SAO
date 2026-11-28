@@ -22,7 +22,7 @@ import {
 import icon from '../../resources/icon.png?asset'
 
 // Services
-import { getSongMetadata } from './services/metadataService'
+import { getSongMetadata, UnsupportedFormatError } from './services/metadataService'
 import type { ImportProgress, ImportResult } from '../shared/types'
 
 import {
@@ -195,7 +195,7 @@ async function checkLibraryFiles(): Promise<Map<string, FileStamp>> {
 // ========================================
 
 function emptyImportResult(): ImportResult {
-  return { added: [], skipped: 0, failed: [], truncated: false }
+  return { added: [], skipped: 0, failed: [], truncated: false, unsupported: [] }
 }
 
 // Gửi tiến độ cho renderer, tối đa ~10 lần/giây (import vài nghìn file không spam IPC)
@@ -269,6 +269,11 @@ async function runImport(selectedPaths: string[], sender: WebContents): Promise<
 
   const scanned = scanResults.flatMap((item, index): ScannedSong[] => {
     if (item.status === 'fulfilled') return [item.value]
+
+    if (item.reason instanceof UnsupportedFormatError) {
+      result.unsupported.push(`${item.reason.fileName} (${item.reason.formatName})`)
+      return []
+    }
 
     console.error('Cannot read metadata:', newPaths[index], item.reason)
     result.failed.push(basename(newPaths[index]))
