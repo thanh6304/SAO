@@ -68,6 +68,7 @@ run(async (t) => {
   let state = await media()
   t.ok(state.visible && !state.paused && state.time > 0.5, `đang phát (${state.time.toFixed(1)} s / ${state.duration.toFixed(1)} s)`)
   t.ok(!(await t.exists('.video-view__notice')), 'không có cảnh báo thiếu hình')
+  t.ok(!(await t.exists('.now-playing__title')) && !(await t.exists('.now-playing__meta')), 'dưới video không ghi tên bài / nghệ sĩ')
   await t.shot('video.png')
 
   t.section('Tua')
@@ -101,6 +102,7 @@ run(async (t) => {
   t.ok(await t.waitFor("document.querySelector('.player-bar__title').textContent === 'Plain Song'", 12000), 'hết video → sang bài nhạc')
   await t.wait(800)
   t.ok(await t.exists('.now-playing__art') && !(await t.exists('.video-view')), 'bài nhạc hiện ảnh bìa, không còn khung video')
+  t.ok(await t.js("document.querySelector('.now-playing__title')?.textContent") === 'Plain Song', 'bài nhạc vẫn ghi tên')
   t.ok(!(await media()).paused, 'bài nhạc đang phát')
   await t.click('[aria-label="Previous song"]')
   await t.wait(1500)

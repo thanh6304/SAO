@@ -2162,7 +2162,6 @@ ul {
   flex: 1;
   width: 100%;
   min-height: 0;
-  margin-bottom: 14px;
 }
 
 .video-view__frame {
@@ -2210,14 +2209,12 @@ ul {
 
 .now-playing--video:fullscreen .video-view {
   height: 100%;
-  margin: 0;
 }
 
 .now-playing--video:fullscreen .video-view__frame {
   border-radius: 0;
 }
 
-.now-playing--video:fullscreen .now-playing__song > :not(.video-view),
 .now-playing--video:fullscreen .lyrics,
 .now-playing--video:fullscreen .now-playing__actions {
   display: none;

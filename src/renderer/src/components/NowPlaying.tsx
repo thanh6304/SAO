@@ -127,10 +127,15 @@ function NowPlaying({ song, onClose }: NowPlayingProps): React.JSX.Element {
           </div>
         )}
 
-        <h2 className="now-playing__title">{song?.title ?? t.player.nothingPlaying}</h2>
+        {/* MV: không ghi tên dưới hình (thanh phát nhạc đã có), dành hết chỗ cho video */}
+        {!isVideo && (
+          <>
+            <h2 className="now-playing__title">{song?.title ?? t.player.nothingPlaying}</h2>
 
-        {song && (
-          <p className="now-playing__meta">{displayArtist(song.artist)} · {displayAlbum(song.album)}</p>
+            {song && (
+              <p className="now-playing__meta">{displayArtist(song.artist)} · {displayAlbum(song.album)}</p>
+            )}
+          </>
         )}
       </div>
 
