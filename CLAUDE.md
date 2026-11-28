@@ -69,6 +69,10 @@ src/
 │       ├── playlistService.ts         # playlists.json: playlist + Yêu thích
 │       ├── statsService.ts            # stats.json: lịch sử nghe + số lần nghe
 │       ├── m3uService.ts              # đọc / ghi playlist .m3u / .m3u8
+│       ├── dataLocationService.ts     # nơi lưu dữ liệu: file chỉ đường, chép an toàn — MỌI đường dẫn dữ liệu qua đây
+│       ├── lyricsService.ts           # lời: file .lrc cạnh bài, hoặc lời nhúng
+│       ├── notificationService.ts     # thông báo đổi bài (quyết định là hàm thuần)
+│       ├── trayService.ts             # biểu tượng khay hệ thống
 │       ├── foldersService.ts          # folders.json: thư mục theo dõi + bài đã xoá (không tự thêm lại)
 │       ├── folderWatcher.ts           # fs.watch + gom sự kiện → "có thay đổi"
 │       ├── librarySyncService.ts      # so thư mục theo dõi với thư viện: thêm / đổi tên / mất / có lại
@@ -106,6 +110,7 @@ src/
         │                            # ArtworkPicker, ArtworkThumb, ToastStack, icons,
         │                            # QueuePanel, ContextMenu
         ├── services/audioService.ts # HAI thẻ <audio> (đang phát + nạp sẵn), gapless / crossfade
+        ├── services/lyrics.ts       # tìm dòng lời đang hát — HÀM THUẦN
         ├── services/gain.ts         # cân bằng ReplayGain + đường cong crossfade — HÀM THUẦN
         ├── services/libraryChanges.ts # áp thay đổi main đẩy sang vào danh sách bài — HÀM THUẦN
         ├── services/i18n.ts         # ngôn ngữ hiện hành: t() cho hook / tiện ích, setLanguage
@@ -231,6 +236,12 @@ Các bất biến (invariant) phải giữ:
 - **Ảnh bìa tự chọn** (`library:choose-artwork`): renderer chỉ gửi danh sách bài (phải có trong thư viện);
   MAIN mở hộp thoại chọn ảnh, kiểm tra kích thước trước khi đọc (≤ 5 MB), nhận dạng theo magic bytes
   (`detectImageType` — không tin đuôi file, không nhận SVG). Renderer không bao giờ gửi đường dẫn ảnh.
+- **Nơi lưu dữ liệu**: service dùng `getDataDir()`, KHÔNG dùng `app.getPath('userData')`. userData vẫn giữ
+  `data-location.json`, cache Chromium và khoá một-bản-app. Thư mục mới CHỈ đến từ hộp thoại của main
+  (`data:choose`). Chép chạy lúc khởi động (`initDataLocation`), trước mọi service. Không bao giờ xoá bản cũ;
+  nơi lưu không truy cập được thì HỎI, không tự mở thư viện trống. Thêm file dữ liệu mới → thêm vào `DATA_ITEMS`.
+- **Lời bài hát** (`lyrics:get`): renderer chỉ gửi bài trong thư viện; main tự suy ra đường dẫn `.lrc` và
+  không đi theo symlink.
 - **Thư mục theo dõi** (`folders.json`): mọi file bên trong được tự cấp quyền phát, nên thư mục CHỈ vào qua
   hộp thoại do main mở (`folders:add`). KHÔNG đưa danh sách này vào `settings.json` hay nhận đường dẫn mới
   từ renderer.
@@ -283,7 +294,7 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
 
 ---
 
-## 6. Trạng thái hiện tại (cập nhật 2026-11-29, sau Phase 11)
+## 6. Trạng thái hiện tại (cập nhật 2026-11-29, sau Phase 12)
 
 ### Đã xong và chạy được
 
@@ -335,12 +346,19 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
   `playing`; CHƯA đo âm thanh thực ra loa, và MP3 vẫn còn khoảng đệm của bộ mã hoá). Cân bằng ReplayGain
   (tắt / theo bài / theo album), crossfade 0–12 giây, hẹn giờ tắt (15–60 phút hoặc hết bài này).
   Bài import trước Phase 11 được đọc lại tag một lần ở lần mở đầu tiên.
+- **Màn hình đang phát + lời** (Phase 12): bấm ảnh bìa hoặc phím N; lời đồng bộ chạy theo nhạc, bấm dòng để
+  tua; nút toàn màn hình. Màn hình này là `role="region"`: `role="dialog"` làm mọi phím tắt bị tắt.
+- **Thông báo + khay**: thông báo khi đổi bài chỉ lúc cửa sổ không focus (mặc định bật); thu xuống khay khi
+  đóng (mặc định tắt).
+- **Đổi nơi lưu dữ liệu** (Cài đặt → Dữ liệu): app khởi động lại rồi chép; chọn thư mục đã có đồ thì tạo thư
+  mục con `SAO Music Data`; gỡ cài đặt không đụng tới. Ở `npm run dev`, khởi động lại làm dev server thoát →
+  tự chạy lại `npm run dev`.
 - Lưu ý khi dev: bản dev và bản cài đặt dùng chung userData → **chung khoá một-bản-app**. Đang mở bản cài
   đặt thì `npm run dev` sẽ thoát ngay.
 - IPC: `library:get | import | import-folder | import-dropped | refresh | remove | set-artwork |
 reject-artwork | choose-artwork`, `library:import-progress` (main → renderer),
   `settings:get | set`, `system:open-data-folder`, `library:sync | locate`, `folders:get | add | remove`,
-  `files:take-opened`, `library:changed` + `files:opened` (main → renderer),
+  `files:take-opened`, `library:changed` + `files:opened` (main → renderer), `lyrics:get`, `data:choose | reset`,
   `playlists:get | create | rename | delete | add-songs | remove-song | move-song | export-m3u |
 import-m3u`, `liked:set`, `stats:get | record-play | clear-recent`,
   `music:get-audio-source | match-artwork`, `playback:get | save` (invoke),
@@ -420,7 +438,7 @@ lần và mọi test lỗi "Cannot read properties of undefined (reading 'config
   tính theo thời gian BÀI nên 30 giây bài ≈ 8 giây thật.
 - File mẫu cắt ngắn giữ header thời lượng của file gốc (292 giây cho ~25 giây âm thanh): tua quá
   phần dữ liệu thật → lỗi code=2. Đó là lỗi của dữ liệu mẫu, không phải của app (đã kiểm chứng).
-- Hiện có: 149 unit test (`npm test`), 172 kiểm tra e2e trong 8 kịch bản (`npm run test:e2e`).
+- Hiện có: 162 unit test (`npm test`), 203 kiểm tra e2e trong 10 kịch bản (`npm run test:e2e`).
 - E2E chạy cửa sổ THẬT: đã gặp vài lần menu tự đóng / kịch bản lỗi ngẫu nhiên, chạy lại thì qua. Chưa tái hiện
   được khi gắn đầu dò; nghi do chuột / bàn phím đang dùng trên máy lọt vào cửa sổ test → nên để máy yên khi chạy.
 - `options.startupFiles` (harness) giả lập double-click lúc app chưa mở; `t.openWithSecondInstance` chạy tiến
@@ -591,14 +609,17 @@ Thiếu tính năng này thì mọi thao tác trên thư viện lớn phải l�
 - [x] Phát liền mạch giữa các bài (gần như liền mạch — hai thẻ `<audio>`, không chính xác tới từng mẫu)
 - [x] Cân bằng âm lượng theo tag ReplayGain (trong Cài đặt)
 - [x] Crossfade tuỳ chọn, hẹn giờ tắt
-- [ ] **Kiểm tra tay** bằng TAI: album nối liền (live / concept album) với file MP3 và FLAC thật; crossfade nghe
+- [x] **Kiểm tra tay** (người dùng xác nhận đạt 2026-11-29) bằng TAI: album nối liền (live / concept album) với file MP3 và FLAC thật; crossfade nghe
       mượt; bật cân bằng với thư viện có tag ReplayGain; hẹn giờ tắt khi cửa sổ thu nhỏ lâu
 
-### Phase 12 — Lời bài hát + màn hình đang phát
+### Phase 12 — Lời bài hát + màn hình đang phát ✅
 
-- [ ] Lời bài hát nhúng trong file và file `.lrc` cạnh file nhạc; lời đồng bộ chạy theo thời gian
-- [ ] Màn hình "đang phát" toàn màn hình (ảnh bìa lớn, lời bài hát)
-- [ ] Thông báo Windows khi đổi bài, thu nhỏ xuống khay hệ thống
+- [x] Lời bài hát nhúng trong file và file `.lrc` cạnh file nhạc; lời đồng bộ chạy theo thời gian
+- [x] Màn hình "đang phát" toàn màn hình (ảnh bìa lớn, lời bài hát)
+- [x] Thông báo Windows khi đổi bài, thu nhỏ xuống khay hệ thống
+- [x] Đổi nơi lưu dữ liệu trong Cài đặt
+- [ ] **Kiểm tra tay** (bản cài đặt): thông báo Windows hiện thật; biểu tượng và menu khay; toàn màn hình;
+      lời với file nhạc thật; đổi nơi lưu sang ổ khác rồi mở lại; rút ổ đó và mở app (phải hỏi)
 
 ### Để sau (chưa xếp phase)
 

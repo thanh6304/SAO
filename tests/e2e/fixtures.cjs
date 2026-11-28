@@ -91,12 +91,24 @@ function userFrame(name, value) {
   return Buffer.concat([header, body])
 }
 
+// Frame USLT (lời bài hát): mã hoá 0, ngôn ngữ 3 chữ, mô tả rỗng, rồi lời
+function lyricsFrame(text) {
+  const body = Buffer.concat([Buffer.from([0]), Buffer.from('eng'), Buffer.from([0]), Buffer.from(text, 'latin1')])
+  const header = Buffer.alloc(10)
+
+  header.write('USLT', 0, 'ascii')
+  header.writeUInt32BE(body.length, 4)
+
+  return Buffer.concat([header, body])
+}
+
 function id3Tag(tags) {
   const frames = Buffer.concat(
     Object.entries(tags)
       .filter(([, value]) => value !== undefined && value !== null)
       .map(([id, value]) => {
         if (id === 'APIC') return apicFrame(value)
+        if (id === 'USLT') return lyricsFrame(value)
         if (id === 'TXXX') return Buffer.concat(Object.entries(value).map(([name, text]) => userFrame(name, text)))
 
         return id3Frame(id, value)

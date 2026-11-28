@@ -16,7 +16,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   language: 'auto',
   onlineArtwork: true,
   normalization: 'off',
-  crossfadeSeconds: 0
+  crossfadeSeconds: 0,
+  notifications: true,
+  closeToTray: false
 }
 
 export const MAX_CROSSFADE_SECONDS = 12
@@ -35,7 +37,9 @@ export function parseSettings(value: unknown): AppSettings {
     language: isLanguageSetting(data.language) ? data.language : DEFAULT_SETTINGS.language,
     onlineArtwork: typeof data.onlineArtwork === 'boolean' ? data.onlineArtwork : DEFAULT_SETTINGS.onlineArtwork,
     normalization: isNormalization(data.normalization) ? data.normalization : DEFAULT_SETTINGS.normalization,
-    crossfadeSeconds: isCrossfade(data.crossfadeSeconds) ? data.crossfadeSeconds : DEFAULT_SETTINGS.crossfadeSeconds
+    crossfadeSeconds: isCrossfade(data.crossfadeSeconds) ? data.crossfadeSeconds : DEFAULT_SETTINGS.crossfadeSeconds,
+    notifications: typeof data.notifications === 'boolean' ? data.notifications : DEFAULT_SETTINGS.notifications,
+    closeToTray: typeof data.closeToTray === 'boolean' ? data.closeToTray : DEFAULT_SETTINGS.closeToTray
   }
 }
 
@@ -67,6 +71,15 @@ export function applySettingsPatch(current: AppSettings, patch: unknown): AppSet
   if ('crossfadeSeconds' in data) {
     if (!isCrossfade(data.crossfadeSeconds)) throw new Error('Invalid crossfade')
     next.crossfadeSeconds = data.crossfadeSeconds
+  }
+
+  for (const key of ['notifications', 'closeToTray'] as const) {
+    if (key in data) {
+      const value = data[key]
+
+      if (typeof value !== 'boolean') throw new Error(`Invalid ${key}`)
+      next[key] = value
+    }
   }
 
   return next

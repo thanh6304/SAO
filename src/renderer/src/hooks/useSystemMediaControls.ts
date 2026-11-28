@@ -99,7 +99,9 @@ export function useSystemMediaControls(player: Player): void {
       hasPrevious: player.hasPrevious,
       hasNext: player.hasNext,
       title: song?.title ?? null,
-      artist: song && song.artist !== 'Unknown' ? song.artist : null
+      artist: song && song.artist !== 'Unknown' ? song.artist : null,
+      // Chỉ ảnh trong cache (sao-artwork) — main kiểm tra lại
+      artworkUrl: song?.artworkUrl?.startsWith('sao-artwork:') ? song.artworkUrl : null
     })
   }, [song, player.isPlaying, player.hasPrevious, player.hasNext])
 

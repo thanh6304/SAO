@@ -1,7 +1,7 @@
-
-import { app } from 'electron'
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
+
+import { getDataDir } from './dataLocationService'
 
 // ========================================
 // JSON STORE
@@ -24,7 +24,7 @@ export function createJsonStore<T>(
   fallback: () => T
 ): JsonStore<T> {
 
-  const getPath = (): string => join(app.getPath('userData'), fileName)
+  const getPath = (): string => join(getDataDir(), fileName)
 
   let writeQueue: Promise<void> = Promise.resolve()
 
@@ -58,7 +58,7 @@ export function createJsonStore<T>(
       const filePath = getPath()
       const tempPath = `${filePath}.tmp`
 
-      await fs.mkdir(app.getPath('userData'), { recursive: true })
+      await fs.mkdir(getDataDir(), { recursive: true })
       await fs.writeFile(tempPath, content, 'utf8')
       await fs.rename(tempPath, filePath)
     })

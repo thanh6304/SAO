@@ -228,3 +228,7 @@ export function SettingsIcon(props: IconProps): React.JSX.Element {
 export function ImageIcon(props: IconProps): React.JSX.Element {
   return <Svg {...props}><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2m0 2v10.6l3.5-3.5 3 3 4-4.5L19 14V5zm3.5 1.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4" /></Svg>
 }
+
+export function ExpandIcon(props: IconProps): React.JSX.Element {
+  return <Svg {...props}><path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z" /></Svg>
+}

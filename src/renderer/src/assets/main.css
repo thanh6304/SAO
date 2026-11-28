@@ -2008,3 +2008,146 @@ ul {
   font-size: 12px;
   white-space: nowrap;
 }
+
+/* ========================================
+   NOW PLAYING + LỜI BÀI HÁT (Phase 12)
+   ======================================== */
+
+.player-bar__art {
+  display: flex;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.player-bar__art:hover {
+  box-shadow: 0 0 12px var(--accent-glow);
+}
+
+/* Phủ sidebar + nội dung + hàng đợi, chừa thanh phát (84px). Định vị tuyệt đối: đặt vào ô lưới sẽ
+   đẩy các phần tử xếp tự động xuống hàng khác. */
+.now-playing {
+  z-index: 30;
+  position: fixed;
+  inset: 0 0 84px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 40px;
+  min-height: 0;
+  padding: 48px;
+  outline: none;
+  background:
+    radial-gradient(ellipse 70% 60% at 25% 20%, rgba(22, 138, 203, 0.22), transparent 70%),
+    var(--bg);
+}
+
+.now-playing__actions {
+  position: absolute;
+  top: 14px;
+  right: 18px;
+  display: flex;
+  gap: 6px;
+}
+
+.now-playing__song {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  text-align: center;
+}
+
+.now-playing__art {
+  width: min(100%, 52vh);
+  margin-bottom: 20px;
+}
+
+.now-playing__title {
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.now-playing__meta {
+  margin-top: 6px;
+  color: var(--text-muted);
+}
+
+.lyrics {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-top: 12px;
+}
+
+.lyrics__lines {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: 19px;
+  line-height: 1.6;
+}
+
+.lyrics__lines--plain {
+  color: var(--text);
+  font-size: 16px;
+  user-select: text;
+  white-space: pre-wrap;
+}
+
+.lyrics__line {
+  display: block;
+  width: 100%;
+  padding: 4px 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-faint);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.lyrics__line:hover {
+  background: var(--surface);
+}
+
+.lyrics__line.is-active {
+  color: var(--accent);
+  font-weight: 700;
+  text-shadow: 0 0 12px var(--accent-glow);
+}
+
+.lyrics__empty {
+  margin: auto;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.lyrics__hint {
+  max-width: 340px;
+  margin-top: 8px;
+  color: var(--text-faint);
+  font-size: 13px;
+}
+
+@media (max-width: 900px) {
+  .now-playing {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 16px;
+    padding: 32px 20px 16px;
+  }
+
+  .now-playing__art {
+    width: 140px;
+  }
+}

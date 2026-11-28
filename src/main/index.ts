@@ -54,7 +54,10 @@ import { messagesFor, resolveLanguage, type Messages } from '../shared/i18n'
 
 import type {
   CustomArtworkResult,
+  DataMoveResult,
   LibraryChanges,
+  Lyrics,
+  PlayerStatus,
   LocateResult,
   OpenedFiles,
   SettingsInfo,
@@ -71,6 +74,20 @@ import {
   unignorePaths
 } from './services/foldersService'
 
+import {
+  canWrite,
+  didMigrationFail,
+  forgetCustomDataDir,
+  getDataDir,
+  getDefaultDataDir,
+  initDataLocation,
+  isCustomDataDir,
+  planTarget,
+  requestMove
+} from './services/dataLocationService'
+import { getLyrics } from './services/lyricsService'
+import { decideNotification, showSongNotification } from './services/notificationService'
+import { hasTray, hideTray, showTray } from './services/trayService'
 import { createFolderWatcher } from './services/folderWatcher'
 import { syncLibrary } from './services/librarySyncService'
 import { extractAudioArgs } from './services/openFilesService'
@@ -191,11 +208,7 @@ const OPEN_SIGNAL_DELAY_MS = 300
 app.on('second-instance', (_, argv, workingDirectory) => {
   pendingOpenFiles.push(...extractAudioArgs(argv, workingDirectory))
 
-  if (mainWindow) {
-    if (mainWindow.isMinimized()) mainWindow.restore()
-
-    mainWindow.focus()
-  }
+  showMainWindow()
 
   clearTimeout(openSignalTimer)
   openSignalTimer = setTimeout(() => mainWindow?.webContents.send('files:opened'), OPEN_SIGNAL_DELAY_MS)
@@ -509,6 +522,107 @@ function sendPlayerCommand(command: PlayerCommand): void {
 }
 
 // ========================================
+// KHAY HỆ THỐNG + THÔNG BÁO
+// ========================================
+
+// Đang thoát thật → đóng cửa sổ thì không thu xuống khay nữa
+let isQuitting = false
+
+let lastStatus: PlayerStatus | null = null
+let notifiedSong: string | null = null
+
+app.on('before-quit', () => {
+  isQuitting = true
+})
+
+// Cửa sổ có thể đang thu nhỏ hoặc ẩn trong khay
+function showMainWindow(): void {
+  if (!mainWindow) return
+
+  if (mainWindow.isMinimized()) mainWindow.restore()
+
+  mainWindow.show()
+  mainWindow.focus()
+}
+
+// Khay chỉ tồn tại khi bật "đóng thì thu xuống khay". Gọi lại khi cài đặt / bài / ngôn ngữ đổi.
+function refreshTray(): void {
+  if (!getSettings().closeToTray) {
+    hideTray()
+    return
+  }
+
+  showTray({
+    iconPath: icon,
+    labels: systemText(),
+    status: lastStatus,
+    handlers: { show: showMainWindow, quit: () => app.quit(), command: sendPlayerCommand }
+  })
+}
+
+// ========================================
+// ĐỔI NƠI LƯU DỮ LIỆU
+// ========================================
+
+// Mọi nút "đổi nơi lưu" đi qua đây. Main tự hỏi xác nhận — renderer không quyết.
+async function moveDataTo(chosen: string, window: BrowserWindow | null): Promise<DataMoveResult> {
+  const plan = await planTarget(chosen)
+
+  if (plan.kind === 'same') return { status: 'same' }
+  if (plan.kind === 'inside' || !(await canWrite(plan.dir))) return { status: 'invalid' }
+
+  const text = systemText()
+  const existing = plan.kind === 'existing'
+  const options: Electron.MessageBoxOptions = {
+    type: 'question',
+    message: existing ? text.dataExistsMessage : text.dataMoveMessage,
+    detail: plan.dir + String.fromCharCode(10, 10) + (existing ? text.dataExistsDetail : text.dataMoveDetail),
+    buttons: existing ? [text.useThatData, text.replaceData, text.cancel] : [text.moveAndRestart, text.cancel],
+    cancelId: existing ? 2 : 1,
+    defaultId: 0
+  }
+
+  const { response } = window
+    ? await dialog.showMessageBox(window, options)
+    : await dialog.showMessageBox(options)
+
+  if (response === options.cancelId) return { status: 'cancelled' }
+
+  requestMove(plan.dir, existing && response === 0 ? 'use' : 'copy')
+
+  // Khởi động lại để chép khi chưa service nào mở file. Bỏ file nhạc khỏi tham số: không mở lại chúng.
+  app.relaunch({
+    args: process.argv.slice(1).filter((argument) => extractAudioArgs(['', argument], '.').length === 0)
+  })
+  app.quit()
+
+  return { status: 'restarting' }
+}
+
+// Nơi lưu riêng không truy cập được → hỏi, KHÔNG âm thầm mở thư viện trống. false = thoát.
+async function openDataLocation(): Promise<boolean> {
+  for (;;) {
+    const location = await initDataLocation()
+
+    if (location.status === 'ok') return true
+
+    // Chưa đọc được cài đặt (nằm trong kho dữ liệu) → theo ngôn ngữ hệ điều hành
+    const text = messagesFor(systemLanguage()).system
+    const choice = dialog.showMessageBoxSync({
+      type: 'warning',
+      message: text.dataMissingMessage,
+      detail: location.path + String.fromCharCode(10, 10) + text.dataMissingDetail,
+      buttons: [text.retry, text.useDefaultLocation, text.quit],
+      defaultId: 0,
+      cancelId: 2
+    })
+
+    if (choice === 2) return false
+    if (choice === 1) forgetCustomDataDir()
+  }
+}
+
+// ========================================
 // LANGUAGE
 // Chuỗi main tự hiện (tiêu đề hộp thoại, nút taskbar) theo cài đặt ngôn ngữ.
 // ========================================
@@ -548,6 +662,18 @@ function createWindow(): void {
   })
 
   const window = mainWindow
+
+  window.on('close', (event) => {
+    if (!isQuitting && getSettings().closeToTray && hasTray()) {
+      event.preventDefault()
+      window.hide()
+    }
+  })
+
+  // Windows đăng xuất / tắt máy: không được giữ cửa sổ lại
+  window.on('query-session-end', () => {
+    isQuitting = true
+  })
 
   window.on('ready-to-show', () => {
     window.show()
@@ -589,6 +715,12 @@ app.whenReady().then(async () => {
 
   // Đọc thư viện đã lưu trước khi mở cửa sổ.
   // Playlist / thống kê đọc SAU thư viện: bài không còn trong thư viện bị bỏ.
+  // Xác định kho dữ liệu TRƯỚC khi đọc bất cứ file nào
+  if (!(await openDataLocation())) {
+    app.quit()
+    return
+  }
+
   await initSettings()
   await initLibrary()
   await initPlaylists(hasSong)
@@ -922,16 +1054,53 @@ app.whenReady().then(async () => {
     settings: getSettings(),
     systemLanguage: systemLanguage(),
     onlineArtworkForcedOff: onlineArtworkForcedOff(),
-    dataPath: app.getPath('userData'),
+    dataPath: getDataDir(),
+    customDataPath: isCustomDataDir(),
+    dataMoveFailed: didMigrationFail(),
     version: app.getVersion()
   }))
 
   // updateSettings tự kiểm tra từng field, field lạ bị bỏ
-  ipcMain.handle('settings:set', (_, patch: unknown) => updateSettings(patch))
+  ipcMain.handle('settings:set', async (_, patch: unknown) => {
+    const saved = await updateSettings(patch)
+
+    refreshTray()
+
+    return saved
+  })
+
+  // Đổi nơi lưu dữ liệu: thư mục CHỈ đến từ hộp thoại do main mở
+  ipcMain.handle('data:choose', async (event): Promise<DataMoveResult> => {
+
+    const window = BrowserWindow.fromWebContents(event.sender)
+    const options: Electron.OpenDialogOptions = {
+      title: systemText().chooseDataFolder,
+      properties: ['openDirectory', 'createDirectory']
+    }
+
+    const result = window
+      ? await dialog.showOpenDialog(window, options)
+      : await dialog.showOpenDialog(options)
+
+    if (result.canceled || result.filePaths.length === 0) return { status: 'cancelled' }
+
+    return moveDataTo(result.filePaths[0], window)
+  })
+
+  ipcMain.handle('data:reset', (event): Promise<DataMoveResult> =>
+    moveDataTo(getDefaultDataDir(), BrowserWindow.fromWebContents(event.sender))
+  )
+
+  // Lời bài hát: chỉ cho bài trong thư viện, đọc ở main
+  ipcMain.handle('lyrics:get', async (_, filePath: unknown): Promise<Lyrics | null> => {
+    const songPath = await getAuthorizedAudioPath(assertLibraryPath(filePath)).catch(() => null)
+
+    return songPath ? getLyrics(songPath) : null
+  })
 
   // Mở thư mục dữ liệu trong File Explorer — đường dẫn do MAIN quyết định, không nhận từ renderer
   ipcMain.handle('system:open-data-folder', async () => {
-    await shell.openPath(app.getPath('userData'))
+    await shell.openPath(getDataDir())
   })
 
 
@@ -1242,6 +1411,18 @@ app.whenReady().then(async () => {
 
     if (status && window) {
       updateTaskbar(window, status, sendPlayerCommand, systemText())
+
+      lastStatus = status
+      refreshTray()
+
+      const decision = decideNotification(notifiedSong, status, {
+        enabled: getSettings().notifications,
+        focused: window.isFocused()
+      })
+
+      notifiedSong = decision.key
+
+      if (decision.show) showSongNotification(status, showMainWindow)
     }
   })
 
@@ -1290,6 +1471,7 @@ app.whenReady().then(async () => {
   // ========================================
 
   createWindow()
+  refreshTray()
 
 
   // Re-create window on macOS

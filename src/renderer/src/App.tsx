@@ -5,6 +5,7 @@ import ArtworkPicker from './components/ArtworkPicker'
 import ContextMenu, { type MenuItem } from './components/ContextMenu'
 import { ConfirmDialog, TextPromptDialog } from './components/Dialog'
 import DropOverlay from './components/DropOverlay'
+import NowPlaying from './components/NowPlaying'
 import PlayerBar from './components/PlayerBar'
 import QueuePanel from './components/QueuePanel'
 import SelectionBar from './components/SelectionBar'
@@ -96,6 +97,9 @@ function App({ initialSettings }: AppProps): React.JSX.Element {
 
   const [pickerFilePath, setPickerFilePath] = useState<string | null>(null)
   const [queueOpen, setQueueOpen] = useState(false)
+  const [nowPlayingOpen, setNowPlayingOpen] = useState(false)
+  const toggleNowPlaying = useCallback(() => setNowPlayingOpen((open) => !open), [])
+  const closeNowPlaying = useCallback(() => setNowPlayingOpen(false), [])
   const [songMenu, setSongMenu] = useState<SongMenu | null>(null)
   const [dragging, setDragging] = useState(false)
   const [dialog, setDialog] = useState<DialogState | null>(null)
@@ -223,7 +227,7 @@ function App({ initialSettings }: AppProps): React.JSX.Element {
   )
 
   useSystemMediaControls(player)
-  useKeyboardShortcuts(player, { toggleQueue, focusSearch, toggleLikeCurrent })
+  useKeyboardShortcuts(player, { toggleQueue, focusSearch, toggleLikeCurrent, toggleNowPlaying })
 
   // ========================================
   // 3. DRAG & DROP IMPORT
@@ -616,12 +620,15 @@ function App({ initialSettings }: AppProps): React.JSX.Element {
 
       {queueOpen && <QueuePanel player={player} onClose={toggleQueue} />}
 
+      {nowPlayingOpen && <NowPlaying song={player.currentSong} onClose={closeNowPlaying} />}
+
       <PlayerBar
         player={player}
         queueOpen={queueOpen}
         isLiked={currentPath !== null && collections.liked.has(currentPath)}
         onToggleLike={toggleLikeCurrent}
         onToggleQueue={toggleQueue}
+        onToggleNowPlaying={toggleNowPlaying}
       />
 
       {songMenu && (

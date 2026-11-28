@@ -1,5 +1,3 @@
-
-import { app } from 'electron'
 import { createHash } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import { basename, join } from 'node:path'
@@ -10,6 +8,7 @@ import type {
   LibrarySong,
   SongMetadata
 } from '../../shared/types'
+import { getDataDir } from './dataLocationService'
 import { pathKey, type PathMove } from './pathUtils'
 
 // ========================================
@@ -43,11 +42,11 @@ const EXTENSION_TYPES: Record<string, string> = Object.fromEntries(
 const ARTWORK_FILE_PATTERN = /^[0-9a-f]{40}\.(jpg|png|webp|gif)$/
 
 function getLibraryPath(): string {
-  return join(app.getPath('userData'), 'library.json')
+  return join(getDataDir(), 'library.json')
 }
 
 function getArtworkDir(): string {
-  return join(app.getPath('userData'), 'artwork')
+  return join(getDataDir(), 'artwork')
 }
 
 // ========================================
@@ -349,7 +348,7 @@ function persist(): Promise<void> {
     const libraryPath = getLibraryPath()
     const tempPath = `${libraryPath}.tmp`
 
-    await fs.mkdir(app.getPath('userData'), { recursive: true })
+    await fs.mkdir(getDataDir(), { recursive: true })
     await fs.writeFile(tempPath, JSON.stringify(snapshot, null, 2), 'utf8')
     await fs.rename(tempPath, libraryPath)
   })

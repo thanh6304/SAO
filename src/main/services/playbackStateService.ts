@@ -1,9 +1,8 @@
-
-import { app } from 'electron'
 import { promises as fs, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { PlaybackSnapshot, RepeatMode } from '../../shared/types'
+import { getDataDir } from './dataLocationService'
 
 // ========================================
 // 1. STORAGE
@@ -20,7 +19,7 @@ const MAX_LIST_LENGTH = 20_000
 const MAX_PATH_LENGTH = 4096
 
 function getPlaybackPath(): string {
-  return join(app.getPath('userData'), 'playback.json')
+  return join(getDataDir(), 'playback.json')
 }
 
 // ========================================

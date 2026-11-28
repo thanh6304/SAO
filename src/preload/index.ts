@@ -4,6 +4,8 @@ import type {
   AddToPlaylistResult,
   AppSettings,
   CustomArtworkResult,
+  DataMoveResult,
+  Lyrics,
   LibraryChanges,
   LocateResult,
   OpenedFiles,
@@ -179,6 +181,20 @@ const api = {
         ipcRenderer.removeListener('files:opened', handler)
       }
     }
+  },
+
+  lyrics: {
+    get: (filePath: string): Promise<Lyrics | null> =>
+      ipcRenderer.invoke('lyrics:get', filePath)
+  },
+
+  // Đổi nơi lưu dữ liệu: main mở hộp thoại và hỏi xác nhận — trang không gửi đường dẫn
+  data: {
+    choose: (): Promise<DataMoveResult> =>
+      ipcRenderer.invoke('data:choose'),
+
+    reset: (): Promise<DataMoveResult> =>
+      ipcRenderer.invoke('data:reset')
   },
 
   settings: {

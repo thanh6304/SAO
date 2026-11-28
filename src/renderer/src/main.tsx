@@ -9,10 +9,12 @@ import { applyLanguage } from './hooks/useSettings'
 
 // Không đọc được cài đặt (hiếm) → vẫn mở app với mặc định
 const FALLBACK_SETTINGS: SettingsInfo = {
-  settings: { language: 'auto', onlineArtwork: true, normalization: 'off', crossfadeSeconds: 0 },
+  settings: { language: 'auto', onlineArtwork: true, normalization: 'off', crossfadeSeconds: 0, notifications: true, closeToTray: false },
   systemLanguage: 'en',
   onlineArtworkForcedOff: false,
   dataPath: '',
+  customDataPath: false,
+  dataMoveFailed: false,
   version: ''
 }
 

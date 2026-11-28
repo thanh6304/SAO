@@ -2,6 +2,8 @@ import type {
   AddToPlaylistResult,
   AppSettings,
   CustomArtworkResult,
+  DataMoveResult,
+  Lyrics,
   LibraryChanges,
   LocateResult,
   OpenedFiles,
@@ -76,6 +78,15 @@ interface SAOApi {
   files: {
     takeOpened: () => Promise<OpenedFiles>
     onOpened: (listener: () => void) => () => void
+  }
+
+  lyrics: {
+    get: (filePath: string) => Promise<Lyrics | null>
+  }
+
+  data: {
+    choose: () => Promise<DataMoveResult>
+    reset: () => Promise<DataMoveResult>
   }
 
   settings: {

@@ -17,6 +17,7 @@ import type { Messages } from '../../../shared/i18n'
 //   R              Repeat (off → all → one)
 //   Q              Mở / đóng hàng đợi
 //   L              Thích / bỏ thích bài đang phát
+//   N              Mở / đóng màn hình "Đang phát"
 //   Ctrl + F       Tìm kiếm
 //   Alt + ←        Quay lại (xử lý trong App)
 
@@ -31,6 +32,7 @@ export const SHORTCUTS: ReadonlyArray<{ keys: string; action: keyof Messages['sh
   { keys: 'S', action: 'shuffle' },
   { keys: 'R', action: 'repeat' },
   { keys: 'Q', action: 'queue' },
+  { keys: 'N', action: 'nowPlaying' },
   { keys: 'L', action: 'like' },
   { keys: 'Ctrl + F', action: 'search' },
   { keys: 'Alt + ←', action: 'back' },
@@ -61,6 +63,7 @@ interface ShortcutActions {
   toggleQueue: () => void
   focusSearch: () => void
   toggleLikeCurrent: () => void
+  toggleNowPlaying: () => void
 }
 
 export function useKeyboardShortcuts(player: Player, actions: ShortcutActions): void {
@@ -136,6 +139,10 @@ export function useKeyboardShortcuts(player: Player, actions: ShortcutActions): 
 
             case 'q':
               run(() => actionsRef.current.toggleQueue())
+              break
+
+            case 'n':
+              run(() => actionsRef.current.toggleNowPlaying())
               break
 
             case 'l':

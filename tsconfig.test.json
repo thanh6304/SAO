@@ -11,6 +11,7 @@
     "src/renderer/src/services/selection.ts",
     "src/renderer/src/services/libraryChanges.ts",
     "src/renderer/src/services/gain.ts",
+    "src/renderer/src/services/lyrics.ts",
     "src/renderer/src/utils/library.ts"
   ],
   "compilerOptions": {

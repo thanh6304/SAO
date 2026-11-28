@@ -58,6 +58,9 @@ function run(scenario, options = {}) {
 
   if (options.startupFiles) process.argv.push(...options.startupFiles(fixtures))
 
+  // Chuẩn bị thư mục dữ liệu trước khi app đọc nó
+  options.beforeStart?.({ fixtures, userData: process.env.SAO_USER_DATA_DIR, tmp: TMP })
+
   require(APP_MAIN)
 
   // Mở file bằng một TIẾN TRÌNH THỨ HAI thật (như Explorer). Nó không giành được khoá → tự thoát.

@@ -148,6 +148,9 @@ export interface PlayerStatus {
   hasNext: boolean
   title: string | null
   artist: string | null
+
+  // sao-artwork://... — cho ảnh trên thông báo
+  artworkUrl: string | null
 }
 
 // Lệnh main gửi cho renderer (bấm nút trên taskbar)
@@ -229,6 +232,12 @@ export interface AppSettings {
 
   // Số giây chồng hai bài khi tự chuyển bài (0 = tắt)
   crossfadeSeconds: number
+
+  // Thông báo Windows khi đổi bài (chỉ khi cửa sổ không được focus)
+  notifications: boolean
+
+  // Đóng cửa sổ thì thu xuống khay hệ thống, nhạc chạy tiếp
+  closeToTray: boolean
 }
 
 // settings:get — cài đặt + thông tin hệ thống mà trang Cài đặt cần
@@ -242,6 +251,12 @@ export interface SettingsInfo {
   onlineArtworkForcedOff: boolean
 
   dataPath: string
+
+  // Người dùng đã chuyển dữ liệu khỏi vị trí mặc định
+  customDataPath: boolean
+
+  // Lần khởi động này không chuyển được dữ liệu (vẫn dùng chỗ cũ)
+  dataMoveFailed: boolean
   version: string
 }
 
@@ -285,3 +300,25 @@ export interface OpenedFiles {
   // Đường dẫn trong thư viện của các file được mở, theo đúng thứ tự
   paths: string[]
 }
+
+// ========================================
+// LYRICS + DATA LOCATION (Phase 12)
+// ========================================
+
+export interface LyricsLine {
+  // Giây; null = lời không đồng bộ
+  time: number | null
+  text: string
+}
+
+export interface Lyrics {
+  source: 'lrc' | 'embedded'
+  synced: boolean
+  lines: LyricsLine[]
+}
+
+export type DataMoveResult =
+  | { status: 'cancelled' }
+  | { status: 'same' }
+  | { status: 'invalid' }
+  | { status: 'restarting' }

@@ -107,9 +107,12 @@ interface PlayerBarProps {
   isLiked: boolean
   onToggleLike: () => void
   onToggleQueue: () => void
+  onToggleNowPlaying: () => void
 }
 
-function PlayerBar({ player, queueOpen, isLiked, onToggleLike, onToggleQueue }: PlayerBarProps): React.JSX.Element {
+function PlayerBar(
+  { player, queueOpen, isLiked, onToggleLike, onToggleQueue, onToggleNowPlaying }: PlayerBarProps
+): React.JSX.Element {
   const t = useT()
   const song = player.currentSong
 
@@ -120,7 +123,15 @@ function PlayerBar({ player, queueOpen, isLiked, onToggleLike, onToggleQueue }: 
     <footer className="player-bar" aria-label={t.player.label}>
       {/* Bài đang phát */}
       <div className="player-bar__now">
-        <ArtworkThumb src={song?.artworkUrl ?? null} size={56} />
+        <button
+          type="button"
+          className="player-bar__art"
+          onClick={onToggleNowPlaying}
+          aria-label={t.nowPlaying.open}
+          title={`${t.nowPlaying.open} (N)`}
+        >
+          <ArtworkThumb src={song?.artworkUrl ?? null} size={56} />
+        </button>
 
         <div className="player-bar__info">
           <div className="player-bar__title">{song?.title ?? t.player.nothingPlaying}</div>

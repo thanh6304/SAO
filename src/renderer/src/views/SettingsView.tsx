@@ -1,5 +1,7 @@
+import DataSection from '../components/DataSection'
 import PageHeader from '../components/PageHeader'
 import PlaybackSection from '../components/PlaybackSection'
+import WindowSection from '../components/WindowSection'
 import WatchedFoldersSection from '../components/WatchedFoldersSection'
 import type { Settings } from '../hooks/useSettings'
 import { SHORTCUTS } from '../hooks/useKeyboardShortcuts'
@@ -25,7 +27,7 @@ interface SettingsViewProps {
 
 function SettingsView({ settings, songCount, onAddFolder, onRescan, notify }: SettingsViewProps): React.JSX.Element {
   const t = useT()
-  const { info, update, openDataFolder } = settings
+  const { info, update } = settings
 
   const systemName = messagesFor(info.systemLanguage).language.name
   const onlineEnabled = info.settings.onlineArtwork && !info.onlineArtworkForcedOff
@@ -88,6 +90,8 @@ function SettingsView({ settings, songCount, onAddFolder, onRescan, notify }: Se
 
         <PlaybackSection settings={settings} />
 
+        <WindowSection settings={settings} />
+
         <WatchedFoldersSection
           songCount={songCount}
           onAddFolder={onAddFolder}
@@ -118,15 +122,7 @@ function SettingsView({ settings, songCount, onAddFolder, onRescan, notify }: Se
         </section>
 
         {/* 4. Dữ liệu */}
-        <section className="settings__section">
-          <h2 className="settings__title">{t.settings.dataSection}</h2>
-          <p className="settings__hint">{t.settings.dataHint}</p>
-
-          <div className="settings__row">
-            <code className="settings__path">{info.dataPath}</code>
-            <button type="button" className="button" onClick={openDataFolder}>{t.settings.openDataFolder}</button>
-          </div>
-        </section>
+        <DataSection settings={settings} notify={notify} />
 
         {/* 5. Thông tin */}
         <section className="settings__section">

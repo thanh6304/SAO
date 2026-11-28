@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import type { AppSettings, SettingsInfo } from '../../../shared/types'
+import type { AppSettings, DataMoveResult, SettingsInfo } from '../../../shared/types'
 import { resolveLanguage } from '../../../shared/i18n'
 import { setLanguage, t } from '../services/i18n'
 import type { Notify } from '../types'
@@ -17,6 +17,9 @@ export interface Settings {
   info: SettingsInfo
   update: (patch: Partial<AppSettings>) => Promise<void>
   openDataFolder: () => void
+
+  // Đổi nơi lưu dữ liệu. Chọn xong app khởi động lại (trạng thái phát được lưu khi cửa sổ đóng)
+  moveData: (action: () => Promise<DataMoveResult>) => Promise<DataMoveResult['status']>
 }
 
 // Ngôn ngữ thật sự dùng: 'auto' → ngôn ngữ hệ điều hành (main đã tính sẵn)
@@ -63,5 +66,14 @@ export function useSettings(initial: SettingsInfo, notify: Notify): Settings {
     window.api.system.openDataFolder().catch((error) => console.error('Cannot open data folder:', error))
   }, [])
 
-  return { info, update, openDataFolder }
+  const moveData = useCallback(async (action: () => Promise<DataMoveResult>): Promise<DataMoveResult['status']> => {
+    try {
+      return (await action()).status
+    } catch (error) {
+      console.error('Cannot move data:', error)
+      return 'invalid'
+    }
+  }, [])
+
+  return { info, update, openDataFolder, moveData }
 }
