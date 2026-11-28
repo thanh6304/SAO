@@ -1,45 +1,46 @@
-appId: com.electron.app
-productName: music-app
+# Đóng gói: npm run build:win (installer NSIS) / npm run build:unpack (thư mục chạy thử, không cài)
+appId: com.sao.musicplayer
+productName: SAO Music Player
+copyright: SAO Music Player
 directories:
   buildResources: build
 files:
   - '!**/.vscode/*'
   - '!src/*'
+  - '!tests/*'
+  - '!scripts/*'
   - '!electron.vite.config.{js,ts,mjs,cjs}'
-  - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
+  - '!vitest.config.{js,ts,mjs,cjs}'
+  - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,CHANGELOG.md,README.md,CLAUDE.md}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
-  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json,tsconfig.test.json}'
 asarUnpack:
   - resources/**
 win:
-  executableName: music-app
+  executableName: SAO Music Player
+  icon: build/icon.ico
+  # Chưa ký số (code signing): Windows SmartScreen sẽ cảnh báo lần đầu chạy installer
 nsis:
-  artifactName: ${name}-${version}-setup.${ext}
+  artifactName: SAO-Music-Player-${version}-setup.${ext}
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
+  # Gỡ cài đặt KHÔNG xoá thư viện / playlist của người dùng (userData)
+  deleteAppDataOnUninstall: false
 mac:
+  category: public.app-category.music
   entitlementsInherit: build/entitlements.mac.plist
-  extendInfo:
-    - NSCameraUsageDescription: Application requests access to the device's camera.
-    - NSMicrophoneUsageDescription: Application requests access to the device's microphone.
-    - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
-    - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
   notarize: false
 dmg:
-  artifactName: ${name}-${version}.${ext}
+  artifactName: SAO-Music-Player-${version}.${ext}
 linux:
   target:
     - AppImage
-    - snap
     - deb
-  maintainer: electronjs.org
-  category: Utility
+  category: Audio
+  synopsis: Offline music player
 appImage:
-  artifactName: ${name}-${version}.${ext}
+  artifactName: SAO-Music-Player-${version}.${ext}
 npmRebuild: false
-publish:
-  provider: generic
-  url: https://example.com/auto-updates
 electronDownload:
   mirror: https://npmmirror.com/mirrors/electron/

@@ -27,7 +27,8 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 function run(scenario) {
   const fixtures = JSON.parse(fs.readFileSync(path.join(TMP, 'fixtures.json'), 'utf8'))
 
-  app.setPath('userData', path.join(TMP, 'userData'))
+  // Main đọc biến này để đặt thư mục dữ liệu → test KHÔNG đụng thư viện thật
+  process.env.SAO_USER_DATA_DIR = path.join(TMP, 'userData')
 
   // ---- Hộp thoại giả lập ----
   const openQueue = []

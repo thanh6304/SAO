@@ -116,6 +116,18 @@ protocol.registerSchemesAsPrivileged([
   }
 ])
 
+// ========================================
+// DANH TÍNH APP + THƯ MỤC DỮ LIỆU
+// ========================================
+
+// Windows dùng ID này để gộp cửa sổ trên taskbar, hiển thị bảng media (SMTC)...
+const APP_USER_MODEL_ID = 'com.sao.musicplayer'
+
+// Thư mục dữ liệu CỐ ĐỊNH, không theo tên app. Mặc định Electron đặt theo tên: bản dev ("music-app")
+// và bản cài đặt ("SAO Music Player") sẽ ở hai nơi khác nhau → cài app xong thư viện trống trơn.
+// Test / đo hiệu năng chỉ định thư mục tạm qua SAO_USER_DATA_DIR — KHÔNG BAO GIỜ ghi vào dữ liệu thật.
+app.setPath('userData', process.env.SAO_USER_DATA_DIR || join(app.getPath('appData'), 'music-app'))
+
 async function getAuthorizedAudioPath(filePath: string): Promise<string> {
   if (typeof filePath !== 'string' || !filePath.trim()) {
     throw new Error('Invalid music file path')
@@ -331,7 +343,8 @@ function createWindow(): void {
     show: false,
     autoHideMenuBar: true,
 
-    ...(process.platform === 'linux' ? { icon } : {}),
+    // Windows / Linux: icon cửa sổ (bản cài đặt Windows lấy icon từ file .exe)
+    ...(process.platform !== 'darwin' ? { icon } : {}),
 
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -375,7 +388,7 @@ function createWindow(): void {
 
 app.whenReady().then(async () => {
 
-  electronApp.setAppUserModelId('com.electron')
+  electronApp.setAppUserModelId(APP_USER_MODEL_ID)
 
   // Đọc thư viện đã lưu trước khi mở cửa sổ.
   // Playlist / thống kê đọc SAU thư viện: bài không còn trong thư viện bị bỏ.

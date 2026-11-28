@@ -26,17 +26,22 @@ npm run dev
 ## Kiểm tra
 
 ```bash
-npm run typecheck
-npm run lint
+npm run typecheck   # TypeScript (main, renderer, test)
+npm run lint        # ESLint + house style
+npm test            # unit test (Vitest, ~1 giây)
+npm run test:e2e    # e2e trên app thật với nhạc mẫu tự sinh (~2 phút) — xem tests/e2e/README.md
 ```
 
 ## Đóng gói
 
 ```bash
-npm run build:win     # Windows
+npm run build:win     # Windows → dist/SAO-Music-Player-<version>-setup.exe
 npm run build:mac     # macOS
 npm run build:linux   # Linux
 ```
+
+Installer chưa ký số nên Windows SmartScreen sẽ cảnh báo lần đầu chạy (chọn _More info → Run anyway_).
+Thư viện, playlist và lịch sử nghe lưu ở `%APPDATA%music-app` và được giữ lại khi gỡ cài đặt.
 
 ## Phát triển
 

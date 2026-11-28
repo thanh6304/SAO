@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- SAO Music Player — icon gốc. Sinh PNG / ICO: node scripts/generate-icons.cjs -->
+  <defs>
+    <radialGradient id="background" cx="30%" cy="22%" r="95%">
+      <stop offset="0" stop-color="#16467a" />
+      <stop offset="0.55" stop-color="#0a1a2e" />
+      <stop offset="1" stop-color="#07111f" />
+    </radialGradient>
+    <linearGradient id="note" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" />
+      <stop offset="1" stop-color="#bfeaff" />
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="22" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Nền: ô bo góc navy, viền cyan mảnh -->
+  <rect x="40" y="40" width="944" height="944" rx="210" fill="url(#background)" />
+  <rect x="40" y="40" width="944" height="944" rx="210" fill="none" stroke="#247db0" stroke-width="10" />
+
+  <!-- Hình thoi phát sáng (logo trong sidebar) -->
+  <g filter="url(#glow)">
+    <rect x="262" y="262" width="500" height="500" rx="28" fill="none" stroke="#55cfff" stroke-width="44"
+      transform="rotate(45 512 512)" />
+  </g>
+
+  <!-- Nốt nhạc (cùng hình với MusicNoteIcon, lưới 24 → phóng 13 lần) -->
+  <path transform="translate(356 356) scale(13)" fill="url(#note)"
+    d="M19 3v12.5a3.5 3.5 0 1 1-2-3.16V7.3l-8 1.6v8.6a3.5 3.5 0 1 1-2-3.16V5.4z" />
+</svg>

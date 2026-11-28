@@ -44,7 +44,9 @@ npm run test:e2e     # e2e trên app Electron thật (~2 phút) — xem tests/e2
 npm run lint         # eslint (gồm cả house style cho TS/TSX)
 npm run lint:fix     # tự sửa lỗi style đơn giản (quote, semi, indent...)
 npm run format       # prettier — CHỈ cho JSON / Markdown / YAML / CSS / HTML
-npm run build:win    # đóng gói Windows
+npm run build:win    # installer Windows → dist/SAO-Music-Player-<version>-setup.exe
+npm run build:unpack # bản chạy thử không cần cài → dist/win-unpacked/
+node scripts/generate-icons.cjs  # sinh lại icon từ build/icon.svg
 ```
 
 ---
@@ -177,6 +179,10 @@ Các bất biến (invariant) phải giữ:
 - Protocol `sao-artwork://` chỉ phục vụ file đúng dạng `<sha1>.<ext>` trong `userData/artwork`
   (`resolveArtworkRequest`, có test path traversal). CSP chỉ thêm scheme nội bộ này, không mở https.
 - `will-navigate` bị chặn: thả file vào cửa sổ / trang tự đổi `location` không rời được app.
+- **Thư mục dữ liệu cố định** `%APPDATA%/music-app` (đặt trong main/index.ts), KHÔNG theo tên app —
+  nếu theo tên, bản cài đặt ("SAO Music Player") sẽ không thấy thư viện của bản dev. Test / đo hiệu
+  năng chỉ định thư mục tạm qua biến `SAO_USER_DATA_DIR` (harness đặt sẵn). KHÔNG dùng
+  `app.setPath('userData')` trong script test: main sẽ đè lên → ghi vào thư viện thật.
 - **Main sở hữu thư viện.** Renderer không bao giờ gửi danh sách bài / đường dẫn mới lên để
   lưu — chỉ gọi `library:import` (main mở dialog) hoặc thao tác trên bài đã có
   (`assertLibraryPath`). Nếu renderer ghi được vào `library.json`, nó có thể chèn đường dẫn
@@ -227,7 +233,7 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
 
 ---
 
-## 6. Trạng thái hiện tại (cập nhật 2026-11-28, sau Phase 6)
+## 6. Trạng thái hiện tại (cập nhật 2026-11-28, sau Phase 7)
 
 ### Đã xong và chạy được
 
@@ -313,6 +319,16 @@ lần và mọi test lỗi "Cannot read properties of undefined (reading 'config
 `scripts/vitest.mjs` để chuẩn hoá — đừng gọi thẳng `vitest`.
 
 - NTFS giới hạn 1023 hard link mỗi file (đã vấp khi tạo thư viện giả lập 5.000 bài).
+
+### Đóng gói / icon (đã gặp ở Phase 7)
+
+- File .ico: ảnh 256px lưu PNG, các cỡ NHỎ HƠN phải là DIB (bitmap). ICO toàn PNG → Windows hiện icon
+  mặc định chung chung cho .exe. `scripts/generate-icons.cjs` đã xử lý.
+- `capturePage` trên cửa sổ `offscreen: true` lỗi "UnknownVizError" → dùng cửa sổ ẩn thường.
+- Kiểm tra icon thật của file .exe: `app.getFileIcon(đường dẫn tuyệt đối)`.
+- Chromium (Electron 44) KHÔNG phát được ALAC, AC-3, E-AC-3, DTS → `unsupportedCodecName` từ chối lúc
+  import. Chưa thử với file ALAC thật (máy không có encoder).
+- Installer chưa ký số → Windows SmartScreen cảnh báo lần đầu chạy.
 
 ### Kiểm thử tự động UI (đã dùng ở Phase 3–6)
 
@@ -442,20 +458,24 @@ Nền móng cho mọi phase sau: các view Album / Artist / Playlist cần có c
 - [x] **Kiểm tra tay** (người dùng xác nhận đạt 2026-11-28): hộp thoại lưu / mở file M3U thật; mở file .m3u8 đã xuất bằng VLC hoặc
       foobar2000 — tự động chỉ kiểm được nội dung file
 
-### Phase 7 — Chất lượng & phát hành
+### Phase 7 — Chất lượng & phát hành ✅
 
-- [x] Vitest: 93 unit test (`npm test`) — queue, tìm kiếm / sắp xếp, lượt nghe, M3U, libraryService,
+- [x] Vitest: 105 unit test (`npm test`) — queue, tìm kiếm / sắp xếp, lượt nghe, M3U, libraryService,
       playlist / stats, chấm điểm ảnh bìa, quét thư mục, trạng thái phát, protocol ảnh
 - [x] E2E trong repo: 68 kiểm tra trên app thật, nhạc mẫu tự sinh (`npm run test:e2e`)
 - [x] Fix revoke `audioSources` khi đổi bài
 - [x] Hiệu năng thư viện lớn: danh sách ảo, ảnh bìa qua `sao-artwork://`, cache tìm kiếm, một lần
       stat mỗi file (5.000 bài: 3,9 s → 0,8 s; 193 MB → 2,2 MB; cuộn 35 → 60 fps)
-- [ ] Kiểm chứng codec: m4a ALAC, các file lỗi / codec lạ
-- [ ] Icon + branding thật, sửa `appId` / `productName` trong `electron-builder.yml`
-      (đang là `com.electron.app` / `music-app` mặc định)
-- [ ] Test `npm run build:win` ra installer chạy được
-- [ ] Quyết định có dùng `electron-updater` hay không — `publish.url` hiện trỏ
-      `https://example.com/auto-updates`, là placeholder
+- [x] Kiểm chứng codec: ALAC / AC-3 / E-AC-3 / DTS bị từ chối lúc import kèm lý do (chưa thử file ALAC
+      thật); file rác có đuôi nhạc bị từ chối từ Phase 5
+- [x] Icon + branding: `build/icon.svg` → PNG / ICO; appId `com.sao.musicplayer`, productName
+      "SAO Music Player", thư mục dữ liệu cố định
+- [x] `npm run build:win` ra installer (~116 MB, app.asar 2 MB) — bản đóng gói chạy thử OK, icon đúng
+- [x] Bỏ `electron-updater`: không dùng trong code, không có máy chủ cập nhật (URL example.com).
+      Muốn tự cập nhật sau này: cần máy chủ phát hành + ký số code.
+- [ ] **Quyết định của người dùng**: `author` trong package.json (đang là "example.com") — Windows hiện
+      làm "Publisher" trong Programs. Ký số code (bỏ cảnh báo SmartScreen) cần chứng chỉ trả phí.
+- [ ] **Kiểm tra tay**: cài installer thật, mở app từ Start menu, gỡ cài đặt (thư viện phải còn)
 
 ### Để sau (chưa xếp phase)
 

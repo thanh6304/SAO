@@ -102,7 +102,8 @@ if (!process.versions.electron) {
 // ---- Đang chạy trong Electron ----
 const { app, ipcMain } = require('electron')
 
-app.setPath('userData', process.env.PERF_USER_DATA)
+// Main đọc biến này để đặt thư mục dữ liệu (không đụng thư viện thật)
+process.env.SAO_USER_DATA_DIR = process.env.PERF_USER_DATA
 
 // Đo kích thước dữ liệu library:get gửi sang renderer
 const originalHandle = ipcMain.handle.bind(ipcMain)
