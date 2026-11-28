@@ -188,7 +188,33 @@ export const en = {
     duration: 'Duration'
   },
 
+  youtube: {
+    player: 'YouTube player',
+    badge: 'YouTube link (needs Internet)',
+    addTitle: 'Add a YouTube link',
+    linkLabel: 'Link',
+    save: 'Save',
+    added: (title: string) => `Saved “${title}”.`,
+    exists: (title: string) => `“${title}” is already in your library.`,
+    savedRestricted: 'Saved, but the owner does not allow this video to play outside YouTube. Open it on YouTube instead.',
+    invalidLink: 'That is not a YouTube video link.',
+    notFound: 'That video does not exist or is private.',
+    offline: 'YouTube cannot be reached. Check your Internet connection.',
+    offlineRow: 'Offline',
+    addFailed: 'The link could not be saved.',
+    rename: 'Rename…',
+    renameTitle: 'Rename song',
+    songName: 'Song name',
+    artistName: 'Artist',
+    renameFailed: 'The song could not be renamed.',
+    openOnYouTube: 'Open on YouTube',
+    embedBlocked: 'The owner does not allow this video to play outside YouTube.',
+    notAvailable: 'This video is no longer available.',
+    playerError: 'YouTube could not play this video.'
+  },
+
   importButton: {
+    link: 'YouTube link…',
     import: 'Import',
     importing: 'Importing…',
     files: 'Import files…',

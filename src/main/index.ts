@@ -6,7 +6,8 @@ import {
   BrowserWindow,
   ipcMain,
   dialog,
-  protocol
+  protocol,
+  session
 } from 'electron'
 
 import { basename, extname, join, resolve } from 'path'
@@ -55,6 +56,7 @@ import { messagesFor, resolveLanguage, type Messages } from '../shared/i18n'
 import type {
   CustomArtworkResult,
   DataMoveResult,
+  AddLinkResult,
   LibraryChanges,
   Lyrics,
   PlayerStatus,
@@ -92,6 +94,8 @@ import { createFolderWatcher } from './services/folderWatcher'
 import { syncLibrary } from './services/librarySyncService'
 import { extractAudioArgs } from './services/openFilesService'
 import { createFileStream, parseByteRange } from './services/mediaStream'
+import { APP_REFERER, lookupVideo, PLAYER_CSP, PLAYER_PAGE, PLAYER_SCHEME } from './services/youtubeService'
+import { isVideoId, isYouTubeSong, parseYouTubeLink, watchUrl, youtubeIdOf, youtubeSongPath } from '../shared/youtube'
 import { suggestRelocations, type PathMove } from './services/pathUtils'
 
 import type { ArtworkLookupResult, M3uImportResult, PlayerCommand } from '../shared/types'
@@ -126,6 +130,9 @@ import { buildM3u, MAX_M3U_BYTES, parseM3u } from './services/m3uService'
 
 import {
   addSongs,
+  addLinkSong,
+  renameLinkSong,
+  setLinkDuration,
   findSongPath,
   relocateSongs,
   getLibrarySongs,
@@ -162,6 +169,14 @@ const mediaContentTypes: Record<string, string> = {
 }
 
 protocol.registerSchemesAsPrivileged([
+  {
+    // Trang trình phát YouTube, cách ly (xem youtubeService)
+    scheme: PLAYER_SCHEME,
+    privileges: {
+      standard: true,
+      secure: true
+    }
+  },
   {
     scheme: 'sao-audio',
     privileges: {
@@ -290,7 +305,7 @@ const FILE_CHECK_REUSE_MS = 30_000
 async function checkLibraryFiles(): Promise<Map<string, FileStamp>> {
   const files = new Map<string, FileStamp>()
 
-  await mapWithConcurrency(getStoredFilePaths(), async (filePath) => {
+  await mapWithConcurrency(getStoredFilePaths().filter((filePath) => !isYouTubeSong(filePath)), async (filePath) => {
     try {
       const stats = await fs.stat(filePath)
 
@@ -306,7 +321,9 @@ async function checkLibraryFiles(): Promise<Map<string, FileStamp>> {
   lastFileCheck = { at: Date.now(), files }
 
   missingFiles.clear()
-  getStoredFilePaths().filter((filePath) => !files.has(filePath)).forEach((filePath) => missingFiles.add(filePath))
+  getStoredFilePaths()
+    .filter((filePath) => !files.has(filePath) && !isYouTubeSong(filePath))
+    .forEach((filePath) => missingFiles.add(filePath))
 
   return files
 }
@@ -662,7 +679,8 @@ function createWindow(): void {
 
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false,
+      // Cửa sổ có nội dung bên thứ ba (khung YouTube) → bật sandbox. Preload chỉ dùng API được phép.
+      sandbox: true,
       contextIsolation: true
     }
   })
@@ -696,7 +714,9 @@ function createWindow(): void {
   })
 
   window.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
+    // Nội dung bên thứ ba (trình phát YouTube) cũng gọi vào đây: chỉ chuyển https cho hệ điều hành
+    if (details.url.startsWith('https://')) void shell.openExternal(details.url)
+
     return { action: 'deny' }
   })
 
@@ -802,6 +822,30 @@ app.whenReady().then(async () => {
     }
   })
 
+  // Trình phát YouTube: trang tĩnh, và tự giới thiệu app với YouTube theo đúng tài liệu của họ
+  protocol.handle(PLAYER_SCHEME, (request) => {
+    if (new URL(request.url).pathname !== '/player.html') return new Response('Not found', { status: 404 })
+
+    return new Response(PLAYER_PAGE, {
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': PLAYER_CSP }
+    })
+  })
+
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    { urls: ['https://www.youtube.com/embed/*'] },
+    (details, callback) => {
+      const headers = details.requestHeaders
+
+      callback({ requestHeaders: headers.Referer ? headers : { ...headers, Referer: APP_REFERER } })
+    }
+  )
+
+  // Electron mặc định ĐỒNG Ý mọi yêu cầu quyền. App chỉ cần toàn màn hình.
+  session.defaultSession.setPermissionRequestHandler((_, permission, callback) => {
+    callback(permission === 'fullscreen')
+  })
+  session.defaultSession.setPermissionCheckHandler((_, permission) => permission === 'fullscreen')
+
   // Development shortcuts
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
@@ -835,7 +879,7 @@ app.whenReady().then(async () => {
 
     const available = await checkLibraryFiles()
 
-    return await getLibrarySongs((filePath) => available.has(filePath))
+    return await getLibrarySongs((filePath) => available.has(filePath) || isYouTubeSong(filePath))
   })
 
   // Chọn FILE qua dialog → import
@@ -1143,7 +1187,7 @@ app.whenReady().then(async () => {
 
     if (result.canceled || !result.filePath) return false
 
-    const songs = getStoredSongs(playlist.songs)
+    const songs = getStoredSongs(playlist.songs).filter((song) => !isYouTubeSong(song.filePath))
     const byPath = new Map(songs.map((song) => [song.filePath, song]))
 
     const content = buildM3u(
@@ -1335,6 +1379,69 @@ app.whenReady().then(async () => {
     }
 
     return { result, paths }
+  })
+
+
+  // ========================================
+  // IPC: YOUTUBE LINKS
+  // Renderer chỉ gửi CHỮ người dùng dán; main tự tách mã video và tự dựng mọi địa chỉ.
+  // ========================================
+
+  ipcMain.handle('links:add', async (_, input: unknown): Promise<AddLinkResult> => {
+
+    const videoId = typeof input === 'string' && input.length <= 2000 ? parseYouTubeLink(input) : null
+
+    if (!isVideoId(videoId)) return { status: 'invalid' }
+
+    const filePath = youtubeSongPath(videoId)
+    const toResult = async (status: 'added' | 'exists' | 'restricted'): Promise<AddLinkResult> => {
+      const [song] = await toLibrarySongs(getStoredSongs([filePath]), () => true)
+
+      return { status, song }
+    }
+
+    if (hasSong(filePath)) return toResult('exists')
+
+    const lookup = await lookupVideo(videoId)
+
+    if (lookup.status === 'offline' || lookup.status === 'not-found') return { status: lookup.status }
+
+    // Cấm nhúng: vẫn lưu link (mở được trên YouTube), tên tạm để người dùng đổi
+    const info = lookup.status === 'ok'
+      ? lookup.info
+      : { title: `YouTube ${videoId}`, author: null, thumbnail: null }
+
+    await withLibraryLock(() => addLinkSong(videoId, info))
+
+    return toResult(lookup.status === 'ok' ? 'added' : 'restricted')
+  })
+
+  ipcMain.handle('links:rename', async (_, filePath: unknown, title: unknown, artist: unknown) => {
+
+    const songPath = assertLibraryPath(filePath)
+    const name = typeof title === 'string' ? title.trim().slice(0, 300) : ''
+
+    if (!name || typeof artist !== 'string') throw new Error('Invalid name')
+
+    const song = await withLibraryLock(() => renameLinkSong(songPath, name, artist.trim().slice(0, 300)))
+
+    if (!song) throw new Error('Not a link')
+
+    return (await toLibrarySongs([song], () => true))[0]
+  })
+
+  ipcMain.handle('links:set-duration', async (_, filePath: unknown, duration: unknown) => {
+    if (typeof duration !== 'number' || !(duration > 0 && duration < 7 * 24 * 3600)) return
+
+    const songPath = assertLibraryPath(filePath)
+
+    await withLibraryLock(() => setLinkDuration(songPath, duration))
+  })
+
+  ipcMain.handle('links:open', async (_, filePath: unknown) => {
+    const videoId = youtubeIdOf(assertLibraryPath(filePath))
+
+    if (videoId) await shell.openExternal(watchUrl(videoId))
   })
 
 

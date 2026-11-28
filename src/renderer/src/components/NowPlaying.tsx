@@ -8,6 +8,8 @@ import type { LibraryItem } from '../types'
 import { displayAlbum, displayArtist } from '../utils/library'
 import ArtworkThumb from './ArtworkThumb'
 import LyricsPanel from './LyricsPanel'
+import YouTubeView from './YouTubeView'
+import { isYouTubeSong } from '../../../shared/youtube'
 import { CloseIcon, ExpandIcon } from './icons'
 
 // Hình MV: mượn thẻ <video> đang phát của audioService. Bấm = phát / tạm dừng, bấm đúp = toàn màn hình.
@@ -79,6 +81,7 @@ function NowPlaying({ song, onClose }: NowPlayingProps): React.JSX.Element {
   }, [onClose])
 
   const isVideo = song?.hasVideo === true
+  const isLink = song !== undefined && isYouTubeSong(song.filePath)
 
   // MV: chỉ khung này phủ màn hình. Bài thường: cả app (giữ thanh phát nhạc)
   const toggleFullScreen = (): void => {
@@ -119,7 +122,9 @@ function NowPlaying({ song, onClose }: NowPlayingProps): React.JSX.Element {
       </div>
 
       <div className="now-playing__song">
-        {isVideo ? (
+        {isLink ? (
+          <YouTubeView />
+        ) : isVideo ? (
           <VideoView onDoubleClick={toggleFullScreen} />
         ) : (
           <div className="now-playing__art">

@@ -2230,3 +2230,65 @@ ul {
   font-weight: 700;
   letter-spacing: 0.04em;
 }
+
+/* ========================================
+   LINK YOUTUBE (Phase 14)
+   ======================================== */
+
+.youtube-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-height: 0;
+}
+
+/* YouTube yêu cầu trình phát tối thiểu 200×200, khuyến nghị 480×270 */
+.youtube-view__frame {
+  flex: 1;
+  width: 100%;
+  min-height: 270px;
+  border: 0;
+  border-radius: var(--radius);
+  background: #000;
+}
+
+.youtube-view__bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.youtube-view__error {
+  margin-right: auto;
+  color: var(--warning);
+  font-size: 13px;
+}
+
+/* Không phủ thông báo lên trình phát: chỉ hiện thông báo mới nhất ở dải trống phía trên */
+.app.has-youtube .toast-stack {
+  top: 4px;
+  right: auto;
+  bottom: auto;
+  left: 24px;
+}
+
+.app.has-youtube .toast:not(:last-child) {
+  display: none;
+}
+
+.app.has-youtube .toast {
+  padding-block: 6px;
+}
+
+.video-badge--link {
+  color: var(--warning);
+}
+
+.rename-link {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}

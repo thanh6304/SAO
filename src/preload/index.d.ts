@@ -3,6 +3,7 @@ import type {
   AppSettings,
   CustomArtworkResult,
   DataMoveResult,
+  AddLinkResult,
   Lyrics,
   LibraryChanges,
   LocateResult,
@@ -78,6 +79,13 @@ interface SAOApi {
   files: {
     takeOpened: () => Promise<OpenedFiles>
     onOpened: (listener: () => void) => () => void
+  }
+
+  links: {
+    add: (input: string) => Promise<AddLinkResult>
+    rename: (filePath: string, title: string, artist: string) => Promise<LibrarySong>
+    setDuration: (filePath: string, duration: number) => Promise<void>
+    openExternal: (filePath: string) => Promise<void>
   }
 
   lyrics: {

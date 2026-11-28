@@ -186,7 +186,33 @@ export const vi: Messages = {
     duration: 'Thời lượng'
   },
 
+  youtube: {
+    player: 'Trình phát YouTube',
+    badge: 'Link YouTube (cần Internet)',
+    addTitle: 'Thêm link YouTube',
+    linkLabel: 'Link',
+    save: 'Lưu',
+    added: (title) => `Đã lưu “${title}”.`,
+    exists: (title) => `“${title}” đã có trong thư viện.`,
+    savedRestricted: 'Đã lưu, nhưng chủ video không cho phát ngoài YouTube. Hãy mở trên YouTube.',
+    invalidLink: 'Đây không phải link video YouTube.',
+    notFound: 'Video không tồn tại hoặc đang để riêng tư.',
+    offline: 'Không kết nối được YouTube. Hãy kiểm tra mạng.',
+    offlineRow: 'Đang offline',
+    addFailed: 'Không lưu được link.',
+    rename: 'Đổi tên…',
+    renameTitle: 'Đổi tên bài',
+    songName: 'Tên bài',
+    artistName: 'Nghệ sĩ',
+    renameFailed: 'Không đổi tên được bài.',
+    openOnYouTube: 'Mở trên YouTube',
+    embedBlocked: 'Chủ video không cho phát ngoài YouTube.',
+    notAvailable: 'Video này không còn nữa.',
+    playerError: 'YouTube không phát được video này.'
+  },
+
   importButton: {
+    link: 'Link YouTube…',
     import: 'Nhập',
     importing: 'Đang nhập…',
     files: 'Nhập file…',

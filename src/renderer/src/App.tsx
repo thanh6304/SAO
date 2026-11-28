@@ -6,6 +6,7 @@ import ContextMenu, { type MenuItem } from './components/ContextMenu'
 import { ConfirmDialog, TextPromptDialog } from './components/Dialog'
 import DropOverlay from './components/DropOverlay'
 import NowPlaying from './components/NowPlaying'
+import RenameLinkDialog from './components/RenameLinkDialog'
 import PlayerBar from './components/PlayerBar'
 import QueuePanel from './components/QueuePanel'
 import SelectionBar from './components/SelectionBar'
@@ -23,6 +24,8 @@ import { useSystemMediaControls } from './hooks/useSystemMediaControls'
 import { useLanguage, useT } from './hooks/useT'
 import { useToasts } from './hooks/useToasts'
 import type { Playlist, SettingsInfo } from '../../shared/types'
+import { audioService } from './services/audioService'
+import { isYouTubeSong } from '../../shared/youtube'
 import { emptySelection, orderedSelection, pruneSelection, type Selection } from './services/selection'
 import type { LibraryItem, View } from './types'
 import { albumKey, groupAlbums, groupArtists, primaryArtist, type Album, type Artist } from './utils/library'
@@ -62,6 +65,8 @@ type DialogState =
   | { kind: 'delete'; playlist: Playlist }
   | { kind: 'add'; songs: string[] }
   | { kind: 'remove'; songs: string[] }
+  | { kind: 'add-link' }
+  | { kind: 'rename-link'; song: LibraryItem }
 
 // Chỉ nhớ màn hình gốc giữa các lần mở app (không nhớ album / nghệ sĩ cụ thể)
 type TopView = Extract<View, { name: 'songs' | 'albums' | 'artists' }>
@@ -216,6 +221,9 @@ function App({ initialSettings }: AppProps): React.JSX.Element {
   const { onVideoStarted } = player
 
   useEffect(() => onVideoStarted(() => setNowPlayingOpen(true)), [onVideoStarted])
+
+  // Bài từ link chỉ phát được khi trình phát đang hiện (kể cả khi tự chuyển bài)
+  useEffect(() => audioService.onNeedsView(() => setNowPlayingOpen(true)), [])
 
   // Bài đổi đường dẫn (file bị dời / đổi tên) → hàng đợi, playlist, lượt nghe đổi theo
   const { onRelocated } = library
@@ -468,7 +476,13 @@ function App({ initialSettings }: AppProps): React.JSX.Element {
         }]
         : []),
       { label: t.menu.changeArtwork, onSelect: () => void library.chooseCustomArtwork([song.filePath]) },
-      ...(song.available
+      ...(isYouTubeSong(song.filePath)
+        ? [
+          { label: t.youtube.rename, onSelect: () => setDialog({ kind: 'rename-link', song }) },
+          { label: t.youtube.openOnYouTube, onSelect: () => void window.api.links.openExternal(song.filePath) }
+        ]
+        : []),
+      ...(song.available || isYouTubeSong(song.filePath)
         ? []
         : [{ label: t.menu.locateFile, onSelect: () => void library.locateSong(song.filePath) }]),
       {
@@ -578,13 +592,14 @@ function App({ initialSettings }: AppProps): React.JSX.Element {
             handlers={songHandlers}
             onImportFiles={() => void library.importFiles()}
             onImportFolder={() => void library.importFolder()}
+            onAddLink={() => setDialog({ kind: 'add-link' })}
           />
         )
     }
   }
 
   return (
-    <div className={`app${queueOpen ? ' has-queue' : ''}${selectedSongs.length > 0 ? ' has-selection' : ''}`}>
+    <div className={`app${nowPlayingOpen && player.currentSong && isYouTubeSong(player.currentSong.filePath) ? ' has-youtube' : ''}${queueOpen ? ' has-queue' : ''}${selectedSongs.length > 0 ? ' has-selection' : ''}`}>
       <Sidebar
         view={view}
         counts={{
@@ -654,6 +669,25 @@ function App({ initialSettings }: AppProps): React.JSX.Element {
             closePicker()
           }}
           onClose={closePicker}
+        />
+      )}
+
+      {dialog?.kind === 'add-link' && (
+        <TextPromptDialog
+          title={t.youtube.addTitle}
+          label={t.youtube.linkLabel}
+          confirmLabel={t.youtube.save}
+          maxLength={2000}
+          onConfirm={(link) => void library.addLink(link)}
+          onClose={closeDialog}
+        />
+      )}
+
+      {dialog?.kind === 'rename-link' && (
+        <RenameLinkDialog
+          song={dialog.song}
+          onSave={(title, artist) => library.renameLink(dialog.song.filePath, title, artist)}
+          onClose={closeDialog}
         />
       )}
 

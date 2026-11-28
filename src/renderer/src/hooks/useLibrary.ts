@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type {
   ArtworkOption,
@@ -8,6 +8,9 @@ import type {
   LibrarySong
 } from '../../../shared/types'
 import { applyLibraryChanges } from '../services/libraryChanges'
+import { audioService } from '../services/audioService'
+import { isYouTubeSong, youtubeSongPath } from '../../../shared/youtube'
+import { useOnline } from './useOnline'
 import type { LibraryItem, Notify } from '../types'
 import { t } from '../services/i18n'
 
@@ -75,6 +78,10 @@ export interface Library {
 
   // Import các file được mở bằng app; trả đường dẫn thư viện để phát
   takeOpenedFiles: () => Promise<string[]>
+
+  // Lưu link YouTube thành một bài. Trả false nếu không lưu được (đã báo lý do).
+  addLink: (input: string) => Promise<boolean>
+  renameLink: (filePath: string, title: string, artist: string) => void
 
   // Đăng ký nghe khi bài đổi đường dẫn (hàng đợi, playlist cần đổi theo). Trả hàm huỷ.
   onRelocated: (listener: (moves: Map<string, string>) => void) => () => void
@@ -479,6 +486,70 @@ export function useLibrary(notify: Notify, onlineArtwork: boolean): Library {
     return paths
   }, [findArtwork])
 
+  const addLink = useCallback(async (input: string): Promise<boolean> => {
+    try {
+      const result = await window.api.links.add(input)
+
+      if (result.status === 'invalid') notifyRef.current(t().youtube.invalidLink)
+      else if (result.status === 'not-found') notifyRef.current(t().youtube.notFound)
+      else if (result.status === 'offline') notifyRef.current(t().youtube.offline)
+
+      if (!('song' in result)) return false
+
+      const item = toLibraryItem(result.song)
+
+      setSongs((currentSongs) =>
+        currentSongs.some((song) => song.filePath === item.filePath) ? currentSongs : [...currentSongs, item]
+      )
+
+      if (result.status === 'exists') notifyRef.current(t().youtube.exists(item.title), 'info')
+      else if (result.status === 'restricted') notifyRef.current(t().youtube.savedRestricted)
+      else notifyRef.current(t().youtube.added(item.title), 'info')
+
+      return true
+    } catch (error) {
+      console.error('Cannot add link:', error)
+      notifyRef.current(t().youtube.addFailed)
+      return false
+    }
+  }, [])
+
+  const renameLink = useCallback((filePath: string, title: string, artist: string): void => {
+    window.api.links
+      .rename(filePath, title, artist)
+      .then((song) => updateSong(filePath, { title: song.title, artist: song.artist }))
+      .catch((error) => {
+        console.error('Cannot rename link:', error)
+        notifyRef.current(t().youtube.renameFailed)
+      })
+  }, [updateSong])
+
+  // Thời lượng của link chỉ biết khi trình phát đã nạp video
+  const knownDurations = useRef(new Set<string>())
+
+  useEffect(
+    () =>
+      audioService.onChange(() => {
+        const { externalId, duration } = audioService.getSnapshot()
+
+        if (!externalId || !duration || knownDurations.current.has(externalId)) return
+
+        const filePath = youtubeSongPath(externalId)
+
+        knownDurations.current.add(externalId)
+        updateSong(filePath, { duration })
+        window.api.links.setDuration(filePath, duration).catch((error) => console.error(error))
+      }),
+    [updateSong]
+  )
+
+  // Offline: bài từ link coi như không phát được (hiện mờ, hàng đợi bỏ qua)
+  const online = useOnline()
+  const visibleSongs = useMemo(
+    () => (online ? songs : songs.map((song) => (isYouTubeSong(song.filePath) ? { ...song, available: false } : song))),
+    [songs, online]
+  )
+
   const addImported = useCallback(
     (newSongs: LibrarySong[]): void => {
       const added = newSongs.map(toLibraryItem)
@@ -518,7 +589,9 @@ export function useLibrary(notify: Notify, onlineArtwork: boolean): Library {
   }, [])
 
   return {
-    songs,
+    songs: visibleSongs,
+    addLink,
+    renameLink,
     loaded,
     importing,
     importProgress,

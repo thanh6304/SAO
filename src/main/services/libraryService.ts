@@ -8,6 +8,7 @@ import type {
   LibrarySong,
   SongMetadata
 } from '../../shared/types'
+import { isYouTubeSong, youtubeSongPath } from '../../shared/youtube'
 import { getDataDir } from './dataLocationService'
 import { pathKey, type PathMove } from './pathUtils'
 
@@ -715,6 +716,73 @@ export async function setSongArtwork(
   }
 
   return true
+}
+
+// Bài từ link YouTube: không có file. Ảnh thu nhỏ lưu vào cache như ảnh bìa thường.
+export async function addLinkSong(
+  videoId: string,
+  info: { title: string; author: string | null; thumbnail: Buffer | null }
+): Promise<StoredSong> {
+
+  const filePath = youtubeSongPath(videoId)
+  const existing = songs.find((song) => song.filePath === filePath)
+
+  if (existing) return existing
+
+  const image = info.thumbnail ? parseImageData(info.thumbnail) : null
+  const artworkFile = image ? await saveArtwork(image) : null
+
+  const song: StoredSong = {
+    filePath,
+    fileName: '',
+    title: info.title,
+    artist: info.author ?? 'Unknown',
+    album: 'Unknown',
+    duration: null,
+    format: 'YouTube',
+    albumArtist: null,
+    trackNumber: null,
+    discNumber: null,
+    year: null,
+    genre: null,
+    hasVideo: true,
+    trackGain: null,
+    albumGain: null,
+    artworkSource: artworkFile ? 'online' : 'none',
+    artworkFile,
+    artworkStatus: artworkFile ? 'done' : 'not-found',
+    fileSize: null,
+    fileModifiedAt: null,
+    addedAt: Date.now()
+  }
+
+  songs = [...songs, song]
+  await persist()
+
+  return song
+}
+
+// Đổi tên / nghệ sĩ của bài từ link (bài file lấy từ tag nên không đổi ở đây)
+export async function renameLinkSong(filePath: string, title: string, artist: string): Promise<StoredSong | null> {
+  const song = songs.find((item) => item.filePath === filePath)
+
+  if (!song || !isYouTubeSong(filePath)) return null
+
+  song.title = title
+  song.artist = artist || 'Unknown'
+  await persist()
+
+  return song
+}
+
+// Thời lượng của link chỉ biết sau khi trình phát nạp video
+export async function setLinkDuration(filePath: string, duration: number): Promise<void> {
+  const song = songs.find((item) => item.filePath === filePath)
+
+  if (!song || !isYouTubeSong(filePath) || song.duration === duration) return
+
+  song.duration = duration
+  await persist()
 }
 
 // Người dùng chọn file ảnh trên máy cho một / nhiều bài.

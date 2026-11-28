@@ -325,3 +325,11 @@ export type DataMoveResult =
   | { status: 'same' }
   | { status: 'invalid' }
   | { status: 'restarting' }
+
+// ========================================
+// YOUTUBE LINKS (Phase 14)
+// ========================================
+
+export type AddLinkResult =
+  | { status: 'added' | 'exists' | 'restricted'; song: LibrarySong }
+  | { status: 'invalid' | 'not-found' | 'offline' }

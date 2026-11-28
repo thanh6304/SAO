@@ -2,6 +2,7 @@ import { memo } from 'react'
 
 import { useT } from '../hooks/useT'
 import type { SelectMode } from '../services/selection'
+import { isYouTubeSong } from '../../../shared/youtube'
 import type { LibraryItem } from '../types'
 import { formatDuration } from '../utils/format'
 import { displayArtist } from '../utils/library'
@@ -190,13 +191,17 @@ function SongRow({
         <span className="song-row__title">{song.title}</span>
 
         <span className="song-row__sub">
-          {song.hasVideo && <span className="video-badge" title={t.songList.video}>MV</span>}
+          {isYouTubeSong(song.filePath) ? (
+            <span className="video-badge video-badge--link" title={t.youtube.badge}>YT</span>
+          ) : (
+            song.hasVideo && <span className="video-badge" title={t.songList.video}>MV</span>
+          )}
 
           {song.available ? (
             displayArtist(song.artist)
           ) : (
             <span className="text-danger">
-              <WarningIcon size={13} /> {t.songList.fileNotFound}
+              <WarningIcon size={13} /> {isYouTubeSong(song.filePath) ? t.youtube.offlineRow : t.songList.fileNotFound}
             </span>
           )}
 

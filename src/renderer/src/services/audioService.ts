@@ -14,6 +14,40 @@ export interface AudioState {
 
   volume: number
   muted: boolean
+
+  // Đang là bài từ link: mã video, và mã lỗi của trình phát (null = không lỗi)
+  externalId: string | null
+  externalError: number | null
+}
+
+// Lệnh gửi cho trình phát bên ngoài (khung YouTube)
+export type ExternalCommand =
+  | { cmd: 'load'; id: string; start: number; autoplay: boolean }
+  | { cmd: 'play' }
+  | { cmd: 'pause' }
+  | { cmd: 'seek'; time: number }
+  | { cmd: 'volume'; volume: number; muted: boolean }
+
+export type ExternalEvent =
+  | { type: 'ready' }
+  | { type: 'state'; state: number }
+  | { type: 'time'; time: number; duration: number }
+  | { type: 'error'; code: number }
+
+// Mã trạng thái của YouTube IFrame API
+const YT_ENDED = 0
+const YT_PLAYING = 1
+const YT_PAUSED = 2
+const YT_BUFFERING = 3
+
+interface External {
+  id: string
+  time: number
+  duration: number | null
+  error: number | null
+
+  // Muốn phát ngay khi trình phát sẵn sàng
+  autoplay: boolean
 }
 
 // Một "đầu đĩa". App có hai cái: một đang phát, một nạp sẵn bài kế (để chuyển bài liền mạch).
@@ -67,6 +101,11 @@ class AudioService {
   private fadeTimer: number | null = null
   private crossfadeSeconds = 0
 
+  // Bài từ link: không phát bằng deck mà bằng khung YouTube. `send` = null khi khung chưa hiện
+  private external: External | null = null
+  private send: ((command: ExternalCommand) => void) | null = null
+  private readonly needsViewListeners = new Set<() => void>()
+
   private userVolume = 1
   private userMuted = false
 
@@ -77,7 +116,9 @@ class AudioService {
     duration: null,
     videoWidth: 0,
     volume: 1,
-    muted: false
+    muted: false,
+    externalId: null,
+    externalError: null
   }
 
   // Arrow properties: useSyncExternalStore needs stable function references
@@ -111,7 +152,104 @@ class AudioService {
     return () => this.advanceListeners.delete(listener)
   }
 
+  // ----------------------------------------
+  // BÀI TỪ LINK (trình phát YouTube)
+  // Quy định của YouTube: trình phát phải đang HIỆN mới được phát → không có khung thì xin mở,
+  // khung đóng thì tạm dừng.
+  // ----------------------------------------
+
+  /** Fires when an external song wants to play but its player is not on screen. */
+  onNeedsView(listener: () => void): () => void {
+    this.needsViewListeners.add(listener)
+
+    return () => this.needsViewListeners.delete(listener)
+  }
+
+  playExternal(id: string): void {
+    this.startExternal(id, 0, !document.hidden)
+
+    if (!this.send && !document.hidden) this.needsViewListeners.forEach((listener) => listener())
+  }
+
+  /** Restores an external song without playing it (app reopened). */
+  cueExternal(id: string, start: number): void {
+    this.startExternal(id, start, false)
+  }
+
+  /** The player frame is ready. Returns a function to call when it goes away. */
+  attachExternal(send: (command: ExternalCommand) => void): () => void {
+    this.send = send
+    this.loadExternal()
+
+    return () => {
+      if (this.send !== send) return
+
+      this.send = null
+
+      if (this.external) {
+        this.external.autoplay = false
+        this.external.error = null
+        this.updateState('paused')
+      }
+    }
+  }
+
+  externalEvent(event: ExternalEvent): void {
+    const external = this.external
+
+    if (!external) return
+
+    if (event.type === 'ready') {
+      // Lệnh âm lượng gửi trước khi trình phát sẵn sàng bị bỏ qua → gửi lại
+      this.send?.({ cmd: 'volume', volume: this.userVolume, muted: this.userMuted })
+    } else if (event.type === 'time') {
+      external.time = event.time
+      external.duration = event.duration > 0 ? event.duration : external.duration
+      this.updateState(this.state.status, this.state.error)
+    } else if (event.type === 'error') {
+      external.error = event.code
+      this.updateState('error', t().audioError.cannotPlay)
+    } else if (event.type === 'state') {
+      if (event.state === YT_PLAYING) {
+        external.error = null
+        this.updateState('playing')
+      } else if (event.state === YT_PAUSED) {
+        this.updateState('paused')
+      } else if (event.state === YT_BUFFERING) {
+        this.updateState('loading')
+      } else if (event.state === YT_ENDED) {
+        this.updateState('ended')
+        this.endedListeners.forEach((listener) => listener())
+      }
+    }
+  }
+
+  private startExternal(id: string, start: number, autoplay: boolean): void {
+    this.reset()
+    this.unload(this.active)
+    this.external = { id, time: start, duration: null, error: null, autoplay }
+    this.updateState(autoplay ? 'loading' : 'paused')
+    this.loadExternal()
+  }
+
+  private loadExternal(): void {
+    const external = this.external
+
+    if (!external || !this.send) return
+
+    this.send({ cmd: 'volume', volume: this.userVolume, muted: this.userMuted })
+    this.send({ cmd: 'load', id: external.id, start: external.time, autoplay: external.autoplay && !document.hidden })
+  }
+
+  private leaveExternal(): void {
+    if (!this.external) return
+
+    this.send?.({ cmd: 'pause' })
+    this.external = null
+  }
+
   async play(source: string, gain = 1): Promise<void> {
+    this.leaveExternal()
     this.reset()
 
     const deck = this.active
@@ -142,6 +280,7 @@ class AudioService {
    * Used to restore the last song when the app reopens.
    */
   load(source: string, startAt = 0, gain = 1): void {
+    this.leaveExternal()
     this.reset()
 
     const deck = this.active
@@ -207,18 +346,36 @@ class AudioService {
   }
 
   pause(): void {
+    if (this.external) {
+      this.external.autoplay = false
+      this.send?.({ cmd: 'pause' })
+
+      if (!this.send) this.updateState('paused')
+      return
+    }
+
     this.finishFade()
     this.active.audio.pause()
   }
 
   /** Stops playback and unloads the current source. */
   stop(): void {
+    this.leaveExternal()
     this.reset()
     this.unload(this.active)
     this.updateState('idle')
   }
 
   async resume(): Promise<void> {
+    if (this.external) {
+      this.external.autoplay = true
+
+      // Khung chưa hiện → xin mở; khung sẵn sàng sẽ tự phát
+      if (this.send) this.send({ cmd: 'play' })
+      else this.needsViewListeners.forEach((listener) => listener())
+      return
+    }
+
     const { audio } = this.active
 
     if (!audio.src) {
@@ -237,6 +394,15 @@ class AudioService {
   }
 
   seek(seconds: number): void {
+    if (this.external) {
+      if (!Number.isFinite(seconds)) return
+
+      this.external.time = Math.max(0, Math.min(seconds, this.external.duration ?? seconds))
+      this.send?.({ cmd: 'seek', time: this.external.time })
+      this.updateState(this.state.status, this.state.error)
+      return
+    }
+
     const { audio } = this.active
 
     if (!Number.isFinite(seconds) || !Number.isFinite(audio.duration)) {
@@ -250,7 +416,7 @@ class AudioService {
 
   /** Seeks relative to the current position (keyboard ←/→). */
   seekBy(seconds: number): void {
-    this.seek(this.active.audio.currentTime + seconds)
+    this.seek((this.external ? this.external.time : this.active.audio.currentTime) + seconds)
   }
 
   setVolume(volume: number): void {
@@ -312,7 +478,7 @@ class AudioService {
     // Chỉ deck ĐANG PHÁT được cập nhật trạng thái giao diện
     const on = (event: string, handle: () => void): void => {
       audio.addEventListener(event, () => {
-        if (this.active === deck) handle()
+        if (this.active === deck && !this.external) handle()
       })
     }
 
@@ -492,18 +658,22 @@ class AudioService {
   private volumeChanged(): void {
     this.applyVolume(this.active)
     this.applyVolume(this.standby)
+    this.send?.({ cmd: 'volume', volume: this.userVolume, muted: this.userMuted })
     this.updateState(this.state.status, this.state.error)
   }
 
   private updateState(status: AudioStatus, error: string | null = null): void {
     const { audio } = this.active
+    const external = this.external
 
     this.state = {
       status,
       error,
-      currentTime: Number.isFinite(audio.currentTime) ? audio.currentTime : 0,
-      duration: Number.isFinite(audio.duration) ? audio.duration : null,
+      currentTime: external ? external.time : Number.isFinite(audio.currentTime) ? audio.currentTime : 0,
+      duration: external ? external.duration : Number.isFinite(audio.duration) ? audio.duration : null,
       videoWidth: audio.videoWidth,
+      externalId: external?.id ?? null,
+      externalError: external?.error ?? null,
 
       // Âm lượng NGƯỜI DÙNG đặt, không phải âm lượng thật của thẻ (đã nhân cân bằng / crossfade)
       volume: this.userVolume,

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { NormalizationMode, PlaybackSnapshot } from '../../../shared/types'
 import { normalizationFactor } from '../services/gain'
+import { youtubeIdOf } from '../../../shared/youtube'
 import { audioService, type AudioStatus } from '../services/audioService'
 import { listenedDelta, playCountThreshold } from '../services/listening'
 import * as Q from '../services/queue'
@@ -216,6 +217,14 @@ export function usePlayer(
 
     // Mỗi lần bắt đầu phát một bài = một lượt nghe mới
     startListening(filePath)
+
+    // Bài từ link: không có file, phát bằng trình phát YouTube
+    const videoId = youtubeIdOf(filePath)
+
+    if (videoId) {
+      audioService.playExternal(videoId)
+      return
+    }
 
     try {
       const source = await window.api.music.getAudioSource(filePath)
@@ -719,6 +728,13 @@ export function usePlayer(
         setQueue(restored)
 
         // Nạp lại bài cũ ở đúng vị trí, KHÔNG tự phát
+        const videoId = youtubeIdOf(currentSong.filePath)
+
+        if (videoId) {
+          audioService.cueExternal(videoId, snapshot.position)
+          return
+        }
+
         try {
           const source = await window.api.music.getAudioSource(currentSong.filePath)
           audioService.load(

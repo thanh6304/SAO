@@ -13,9 +13,12 @@ interface ImportButtonProps {
   importing: boolean
   onImportFiles: () => void
   onImportFolder: () => void
+  onAddLink: () => void
 }
 
-function ImportButton({ importing, onImportFiles, onImportFolder }: ImportButtonProps): React.JSX.Element {
+function ImportButton(
+  { importing, onImportFiles, onImportFolder, onAddLink }: ImportButtonProps
+): React.JSX.Element {
   const t = useT()
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
 
@@ -43,7 +46,8 @@ function ImportButton({ importing, onImportFiles, onImportFolder }: ImportButton
           onClose={() => setMenu(null)}
           items={[
             { label: t.importButton.files, onSelect: onImportFiles },
-            { label: t.importButton.folder, onSelect: onImportFolder }
+            { label: t.importButton.folder, onSelect: onImportFolder },
+            { label: t.importButton.link, onSelect: onAddLink }
           ]}
         />
       )}

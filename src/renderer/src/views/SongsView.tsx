@@ -49,6 +49,7 @@ interface SongsViewProps {
   handlers: SongHandlers
   onImportFiles: () => void
   onImportFolder: () => void
+  onAddLink: () => void
 }
 
 function SongsView({
@@ -58,7 +59,8 @@ function SongsView({
   player,
   handlers,
   onImportFiles,
-  onImportFolder
+  onImportFolder,
+  onAddLink
 }: SongsViewProps): React.JSX.Element {
 
   const t = useT()
@@ -98,7 +100,9 @@ function SongsView({
   return (
     <>
       <PageHeader title={t.songs.title} subtitle={subtitle}>
-        <ImportButton importing={importing} onImportFiles={onImportFiles} onImportFolder={onImportFolder} />
+        <ImportButton importing={importing} onImportFiles={onImportFiles} onImportFolder={onImportFolder}
+          onAddLink={onAddLink}
+        />
       </PageHeader>
 
       {songs.length > 0 && (

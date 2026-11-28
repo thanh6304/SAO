@@ -74,6 +74,7 @@ src/
 │       ├── playlistService.ts         # playlists.json: playlist + Yêu thích
 │       ├── statsService.ts            # stats.json: lịch sử nghe + số lần nghe
 │       ├── m3uService.ts              # đọc / ghi playlist .m3u / .m3u8
+│       ├── youtubeService.ts          # oEmbed + trang trình phát sao-player:// (xem "Quy tắc YouTube")
 │       ├── mediaStream.ts             # đọc file theo luồng + header Range cho sao-audio://
 │       ├── dataLocationService.ts     # nơi lưu dữ liệu: file chỉ đường, chép an toàn — MỌI đường dẫn dữ liệu qua đây
 │       ├── lyricsService.ts           # lời: file .lrc cạnh bài, hoặc lời nhúng
@@ -149,6 +150,20 @@ src/
 - Cân bằng dùng `element.volume` (nền -6 dB), KHÔNG dùng Web Audio: nguồn `sao-audio://` khác origin, cấu hình
   CORS sai thì ra im lặng.
 - Mọi thay đổi hàng đợi đi qua `setQueue` (nó huỷ bài nạp sẵn).
+
+**Quy tắc YouTube (Phase 14) — đọc trước khi sửa:**
+- CHỈ dùng oEmbed và trình phát nhúng chính thức. KHÔNG tải video, tách tiếng, chặn / che quảng cáo, lách giới
+  hạn nhúng / độ tuổi / khu vực. Người dùng đã đồng ý ranh giới này; link Facebook và trang khác không nhận.
+- Không phủ gì lên trình phát (kể cả toast). Trình phát phải đang hiện mới được phát: đóng màn hình phát hoặc ẩn
+  cửa sổ → tạm dừng. Đừng "sửa" cho phát nền.
+- Bài link = bài thư viện có `filePath = "youtube:<id>"` (`src/shared/youtube.ts`). Mọi code đọc đĩa theo thư viện
+  phải bỏ qua bằng `isYouTubeSong` (kiểm tra file, đồng bộ thư mục, M3U...), nếu không link bị coi là mất file.
+- Trình phát nằm trong trang cách ly `sao-player://app` (CSP riêng); giao diện chính chỉ thêm `frame-src
+  sao-player:`. Header `Referer: https://com.sao.musicplayer` là cách YouTube yêu cầu app desktop tự giới thiệu.
+- Vì có nội dung bên thứ ba: cửa sổ chạy `sandbox: true`, mọi quyền bị từ chối trừ toàn màn hình, link mở ngoài
+  chỉ `https`. KHÔNG nới ba điều này.
+- `audioService` coi trình phát là "nguồn ngoài" (`playExternal` / `attachExternal`); thanh phát, hàng đợi, đếm
+  lượt nghe dùng chung. E2E giả lập YouTube (không phụ thuộc mạng) — sửa cầu nối thì thử thêm với mạng thật.
 
 **Video (Phase 13):**
 - Hai deck của `audioService` là thẻ `<video>` (phát được cả file chỉ có tiếng). Chúng nằm trong `.media-host` ẩn;
@@ -309,7 +324,7 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
 
 ---
 
-## 6. Trạng thái hiện tại (cập nhật 2026-11-29, sau Phase 13)
+## 6. Trạng thái hiện tại (cập nhật 2026-11-29, sau Phase 14)
 
 ### Đã xong và chạy được
 
@@ -361,6 +376,9 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
   `playing`; CHƯA đo âm thanh thực ra loa, và MP3 vẫn còn khoảng đệm của bộ mã hoá). Cân bằng ReplayGain
   (tắt / theo bài / theo album), crossfade 0–12 giây, hẹn giờ tắt (15–60 phút hoặc hết bài này).
   Bài import trước Phase 11 được đọc lại tag một lần ở lần mở đầu tiên.
+- **Link YouTube** (Phase 14): Import → "YouTube link…"; thành bài mang tên video (kênh = nghệ sĩ, ảnh thu nhỏ =
+  ảnh bìa), nhãn YT, đổi tên / mở trên YouTube bằng chuột phải. Offline thì mờ và bị bỏ qua. Không gapless /
+  crossfade / cân bằng, không xuất M3U. Không lấy được video cấm nhúng → lưu link, mở trên YouTube.
 - **Video MV** (Phase 13): MP4 (H.264 / AAC) và WebM nằm chung thư viện, có nhãn MV; bấm phát thì mở màn hình
   đang phát; bấm hình = phát / tạm dừng, bấm đúp = toàn màn hình. MKV / AVI / WMV / MOV / FLV được báo chưa hỗ
   trợ lúc import. Codec hình không giải mã được → vẫn phát tiếng và có dòng cảnh báo.
@@ -377,6 +395,7 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
 reject-artwork | choose-artwork`, `library:import-progress` (main → renderer),
   `settings:get | set`, `system:open-data-folder`, `library:sync | locate`, `folders:get | add | remove`,
   `files:take-opened`, `library:changed` + `files:opened` (main → renderer), `lyrics:get`, `data:choose | reset`,
+  `links:add | rename | set-duration | open`,
   `playlists:get | create | rename | delete | add-songs | remove-song | move-song | export-m3u |
 import-m3u`, `liked:set`, `stats:get | record-play | clear-recent`,
   `music:get-audio-source | match-artwork`, `playback:get | save` (invoke),
@@ -456,7 +475,7 @@ lần và mọi test lỗi "Cannot read properties of undefined (reading 'config
   tính theo thời gian BÀI nên 30 giây bài ≈ 8 giây thật.
 - File mẫu cắt ngắn giữ header thời lượng của file gốc (292 giây cho ~25 giây âm thanh): tua quá
   phần dữ liệu thật → lỗi code=2. Đó là lỗi của dữ liệu mẫu, không phải của app (đã kiểm chứng).
-- Hiện có: 166 unit test (`npm test`), 225 kiểm tra e2e trong 11 kịch bản (`npm run test:e2e`).
+- Hiện có: 171 unit test (`npm test`), 257 kiểm tra e2e trong 12 kịch bản (`npm run test:e2e`).
 - E2E chạy cửa sổ THẬT: đã gặp vài lần menu tự đóng / kịch bản lỗi ngẫu nhiên, chạy lại thì qua. Chưa tái hiện
   được khi gắn đầu dò; nghi do chuột / bàn phím đang dùng trên máy lọt vào cửa sổ test → nên để máy yên khi chạy.
 - `options.startupFiles` (harness) giả lập double-click lúc app chưa mở; `t.openWithSecondInstance` chạy tiến
@@ -647,7 +666,14 @@ Thiếu tính năng này thì mọi thao tác trên thư viện lớn phải l�
 - [ ] **Kiểm tra tay** với MV THẬT: tiếng hình khớp, tua file lớn, bấm đúp ra toàn màn hình, MV H.265 (nếu có)
       thì hiện hình hoặc cảnh báo; thu xuống khay khi đang phát MV
 
-### Phase 14 — Đồng bộ online (desktop)
+### Phase 14 — Link YouTube thành bài trong thư viện ✅
+
+- [x] Dán link → bài mang tên video, nằm chung thư viện / playlist / hàng đợi
+- [x] Phát bằng trình phát chính thức (đã thử với YouTube thật: video công khai phát được)
+- [ ] **Kiểm tra tay**: MV hay nghe (nhiều MV chính thức cấm nhúng — phải thấy thông báo và nút mở YouTube);
+      quảng cáo hiển thị bình thường; nghe được tiếng; thu nhỏ cửa sổ thì tạm dừng; bản cài đặt chạy được
+
+### Phase 15 — Đồng bộ online (desktop)
 
 Mục đích (người dùng, 2026-11-29): thêm bài ở máy tính hoặc điện thoại thì máy kia thấy và tải về. Cần khoảng
 10 GB miễn phí. Đề xuất Backblaze B2 (API kiểu S3, đổi sang Cloudflare R2 được) — **người dùng CHƯA chốt**.
@@ -657,7 +683,7 @@ Mục đích (người dùng, 2026-11-29): thêm bài ở máy tính hoặc đi�
       `safeStorage`, KHÔNG BAO GIỜ nằm trong mã nguồn (kho GitHub công khai)
 - [ ] Chỉ kho riêng của người dùng, không làm chia sẻ công khai (bản quyền)
 
-### Phase 15 — App điện thoại Android
+### Phase 16 — App điện thoại Android
 
 - [ ] Tách phần dùng chung (type, i18n, hàng đợi, tìm kiếm, giao thức đồng bộ) khỏi code Electron
 - [ ] App Android (điện thoại của người dùng là Android): phát nhạc / video, phát nền, đồng bộ, tuỳ chọn chỉ Wi-Fi

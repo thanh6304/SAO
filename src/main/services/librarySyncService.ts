@@ -10,6 +10,7 @@ import {
   type StoredSong
 } from './libraryService'
 import { findAudioFiles, getFileStamp, mapWithConcurrency, scanSong } from './scanService'
+import { isYouTubeSong } from '../../shared/youtube'
 import { isInside, matchRenamed, pathKey, type PathMove, type StampedPath } from './pathUtils'
 
 // ========================================
@@ -82,6 +83,8 @@ export async function syncLibrary(options: SyncOptions): Promise<SyncOutcome> {
   //    và (khi có file mới — có thể là bài dời từ ngoài vào) cả thư viện
   const toCheck = stored
     .map((song) => song.filePath)
+    // Bài từ link không có file để mà mất
+    .filter((filePath) => !isYouTubeSong(filePath))
     .filter((filePath) =>
       newFiles.length > 0 || missing.has(filePath) || folders.some((folder) => isInside(folder, filePath))
     )

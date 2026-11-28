@@ -5,6 +5,7 @@ import type {
   AppSettings,
   CustomArtworkResult,
   DataMoveResult,
+  AddLinkResult,
   Lyrics,
   LibraryChanges,
   LocateResult,
@@ -181,6 +182,21 @@ const api = {
         ipcRenderer.removeListener('files:opened', handler)
       }
     }
+  },
+
+  // Bài từ link YouTube. Trang chỉ gửi chữ người dùng dán; main tự dựng địa chỉ
+  links: {
+    add: (input: string): Promise<AddLinkResult> =>
+      ipcRenderer.invoke('links:add', input),
+
+    rename: (filePath: string, title: string, artist: string): Promise<LibrarySong> =>
+      ipcRenderer.invoke('links:rename', filePath, title, artist),
+
+    setDuration: (filePath: string, duration: number): Promise<void> =>
+      ipcRenderer.invoke('links:set-duration', filePath, duration),
+
+    openExternal: (filePath: string): Promise<void> =>
+      ipcRenderer.invoke('links:open', filePath)
   },
 
   lyrics: {
