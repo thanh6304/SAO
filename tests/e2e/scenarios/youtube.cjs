@@ -2,7 +2,7 @@
 // còn lại là thật: trang sao-player://, cầu nối postMessage, hàng đợi, thanh phát.
 const fs = require('node:fs')
 const path = require('node:path')
-const { session, shell } = require('electron')
+const { session, shell, BrowserWindow } = require('electron')
 const { run } = require('../harness.cjs')
 const { wav } = require('../fixtures.cjs')
 
@@ -131,6 +131,44 @@ run(async (t) => {
   const frame = t.wc.mainFrame.frames.find((f) => f.url.startsWith('sao-player:'))
   t.ok(await frame.executeJavaScript("typeof window.api === 'undefined' && typeof require === 'undefined'"), 'khung phát không có window.api / require')
   t.ok(await t.js("typeof require === 'undefined' && typeof process === 'undefined'"), 'giao diện chạy trong sandbox, không có Node')
+
+  t.section('Chuyển sang app khác → cửa sổ mini, video không dừng')
+  const full = t.win.getBounds()
+  const loads = (await fake()).loads
+  t.wc.setBackgroundThrottling(true)
+
+  // "App khác": một cửa sổ lớn phủ kín. Phát sự kiện blur như khi người dùng bấm sang nó
+  const other = new BrowserWindow({ show: false })
+  other.maximize()
+  other.show()
+  other.focus()
+  t.win.isFocused = () => false
+  t.win.emit('blur')
+  await t.wait(3500)
+  const mini = t.win.getBounds()
+  t.ok(t.win.isAlwaysOnTop() && mini.width <= 520 && mini.height <= 400, `thành cửa sổ nhỏ nằm trên cùng (${mini.width}×${mini.height})`)
+  t.ok((await fake()).state === 1 && await button() === 'Pause', 'video vẫn phát khi app khác phủ màn hình')
+  t.ok((await fake()).loads === loads, 'trình phát không bị nạp lại')
+  t.ok(await t.exists('.mini-controls') && await t.exists('iframe'), 'còn video và nút điều khiển')
+  const size = await t.js("(() => { const r = document.querySelector('iframe').getBoundingClientRect(); return [r.width, r.height, r.bottom <= innerHeight] })()")
+  t.ok(size[0] >= 200 && size[1] >= 200 && size[2], `trình phát ≥ 200×200 và nằm trọn trong cửa sổ (${size[0]}×${size[1]})`)
+  await t.shot('mini.png')
+  other.destroy()
+  delete t.win.isFocused
+  await t.click('.mini-controls__expand')
+  await t.wait(800)
+  const back = t.win.getBounds()
+  t.ok(!t.win.isAlwaysOnTop() && back.width === full.width && back.height === full.height, 'trở về cửa sổ cũ')
+  t.ok(!(await t.exists('.mini-controls')) && (await fake()).state === 1, 'vẫn đang phát')
+  await t.click('.now-playing__mini')
+  await t.wait(800)
+  t.ok(t.win.isAlwaysOnTop(), 'nút cửa sổ mini bật tay')
+  await t.key('Escape')
+  await t.wait(800)
+  t.ok(!t.win.isAlwaysOnTop() && !(await t.exists('.now-playing')), 'Esc: đóng và rời chế độ mini')
+  await t.click('.play-button')
+  await until(async () => (await fake())?.state === 1)
+  t.wc.setBackgroundThrottling(false)
 
   t.section('Đóng khung / ẩn cửa sổ → tạm dừng')
   await t.key('Escape')

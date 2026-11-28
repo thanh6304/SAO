@@ -370,6 +370,8 @@ export const vi: Messages = {
     closeTitle: 'Đóng (Esc)',
     fullScreen: 'Toàn màn hình',
     exitFullScreen: 'Thoát toàn màn hình',
+    mini: 'Cửa sổ mini (luôn nằm trên)',
+    leaveMini: 'Trở về cửa sổ đầy đủ',
     lyrics: 'Lời bài hát',
     noPicture: 'Không hiện được hình của video này (codec hình chưa hỗ trợ). Chỉ phát được tiếng.',
     noLyrics: 'Không tìm thấy lời.',
@@ -441,6 +443,8 @@ export const vi: Messages = {
     notificationsHint: 'Chỉ khi cửa sổ này không ở phía trước.',
     closeToTray: 'Đóng cửa sổ thì phát tiếp dưới khay hệ thống',
     closeToTrayHint: 'Thêm biểu tượng cạnh đồng hồ. Thoát app từ menu của biểu tượng đó.',
+    miniOnBlur: 'Cửa sổ mini khi chuyển app',
+    miniOnBlurHint: 'Đang phát link YouTube mà chuyển sang app khác thì cửa sổ thu thành khung nhỏ nằm trên cùng, để video vẫn phát.',
     aboutSection: 'Thông tin',
     version: (version) => `Phiên bản ${version}`
   },

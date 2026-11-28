@@ -10,7 +10,7 @@ import ArtworkThumb from './ArtworkThumb'
 import LyricsPanel from './LyricsPanel'
 import YouTubeView from './YouTubeView'
 import { isYouTubeSong } from '../../../shared/youtube'
-import { CloseIcon, ExpandIcon } from './icons'
+import { CloseIcon, ExpandIcon, MiniWindowIcon } from './icons'
 
 // Hình MV: mượn thẻ <video> đang phát của audioService. Bấm = phát / tạm dừng, bấm đúp = toàn màn hình.
 function VideoView({ onDoubleClick }: { onDoubleClick: () => void }): React.JSX.Element {
@@ -47,9 +47,13 @@ function VideoView({ onDoubleClick }: { onDoubleClick: () => void }): React.JSX.
 interface NowPlayingProps {
   song: LibraryItem | undefined
   onClose: () => void
+
+  // Cửa sổ đang ở chế độ mini: chỉ còn video và vài nút
+  mini: boolean
+  controls: React.ReactNode
 }
 
-function NowPlaying({ song, onClose }: NowPlayingProps): React.JSX.Element {
+function NowPlaying({ song, onClose, mini, controls }: NowPlayingProps): React.JSX.Element {
   const t = useT()
   const lyrics = useLyrics(song?.available ? song.filePath : null)
   const [fullScreen, setFullScreen] = useState(false)
@@ -101,6 +105,17 @@ function NowPlaying({ song, onClose }: NowPlayingProps): React.JSX.Element {
       className={`now-playing${isVideo ? ' now-playing--video' : ''}${isVideo && lyrics ? ' has-lyrics' : ''}`}
       role="region" aria-label={t.nowPlaying.title} tabIndex={-1}>
       <div className="now-playing__actions">
+        {isVideo && !mini && (
+          <button
+            type="button"
+            className="icon-button now-playing__mini"
+            onClick={() => window.api.player.setMini(true)}
+            aria-label={t.nowPlaying.mini}
+            title={t.nowPlaying.mini}
+          >
+            <MiniWindowIcon size={18} />
+          </button>
+        )}
         <button
           type="button"
           className="icon-button now-playing__fullscreen"
@@ -146,7 +161,9 @@ function NowPlaying({ song, onClose }: NowPlayingProps): React.JSX.Element {
 
       {/* key: đổi bài → khung lời bắt đầu lại từ đầu */}
       {/* MV không có lời thì dành hết chỗ cho hình */}
-      {(!isVideo || lyrics) && <LyricsPanel key={song?.filePath ?? ''} lyrics={lyrics} />}
+      {mini && controls}
+
+      {(!isVideo || lyrics) && !mini && <LyricsPanel key={song?.filePath ?? ''} lyrics={lyrics} />}
     </div>
   )
 }

@@ -372,6 +372,8 @@ export const en = {
     closeTitle: 'Close (Esc)',
     fullScreen: 'Full screen',
     exitFullScreen: 'Exit full screen',
+    mini: 'Mini window (stays on top)',
+    leaveMini: 'Back to full window',
     lyrics: 'Lyrics',
     noPicture: 'The picture of this video cannot be shown (unsupported video codec). Only the sound plays.',
     noLyrics: 'No lyrics found.',
@@ -443,6 +445,8 @@ export const en = {
     notificationsHint: 'Only while this window is not in front.',
     closeToTray: 'Keep playing in the tray when the window is closed',
     closeToTrayHint: 'Adds an icon next to the clock. Quit from its menu.',
+    miniOnBlur: 'Mini window when switching apps',
+    miniOnBlurHint: 'While a YouTube link plays, switching to another app turns this window into a small player that stays on top, so the video keeps playing.',
     aboutSection: 'About',
     version: (version: string) => `Version ${version}`
   },

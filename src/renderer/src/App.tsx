@@ -5,6 +5,7 @@ import ArtworkPicker from './components/ArtworkPicker'
 import ContextMenu, { type MenuItem } from './components/ContextMenu'
 import { ConfirmDialog, TextPromptDialog } from './components/Dialog'
 import DropOverlay from './components/DropOverlay'
+import MiniControls from './components/MiniControls'
 import NowPlaying from './components/NowPlaying'
 import RenameLinkDialog from './components/RenameLinkDialog'
 import PlayerBar from './components/PlayerBar'
@@ -104,7 +105,15 @@ function App({ initialSettings }: AppProps): React.JSX.Element {
   const [queueOpen, setQueueOpen] = useState(false)
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false)
   const toggleNowPlaying = useCallback(() => setNowPlayingOpen((open) => !open), [])
-  const closeNowPlaying = useCallback(() => setNowPlayingOpen(false), [])
+  const [mini, setMini] = useState(false)
+
+  // Đóng màn hình đang phát thì cũng rời chế độ mini
+  const closeNowPlaying = useCallback(() => {
+    setNowPlayingOpen(false)
+    window.api.player.setMini(false)
+  }, [])
+
+  useEffect(() => window.api.player.onMiniChanged(setMini), [])
   const [songMenu, setSongMenu] = useState<SongMenu | null>(null)
   const [dragging, setDragging] = useState(false)
   const [dialog, setDialog] = useState<DialogState | null>(null)
@@ -599,7 +608,7 @@ function App({ initialSettings }: AppProps): React.JSX.Element {
   }
 
   return (
-    <div className={`app${nowPlayingOpen && player.currentSong && isYouTubeSong(player.currentSong.filePath) ? ' has-youtube' : ''}${queueOpen ? ' has-queue' : ''}${selectedSongs.length > 0 ? ' has-selection' : ''}`}>
+    <div className={`app${mini ? ' is-mini' : ''}${nowPlayingOpen && player.currentSong && isYouTubeSong(player.currentSong.filePath) ? ' has-youtube' : ''}${queueOpen ? ' has-queue' : ''}${selectedSongs.length > 0 ? ' has-selection' : ''}`}>
       <Sidebar
         view={view}
         counts={{
@@ -640,7 +649,14 @@ function App({ initialSettings }: AppProps): React.JSX.Element {
 
       {queueOpen && <QueuePanel player={player} onClose={toggleQueue} />}
 
-      {nowPlayingOpen && <NowPlaying song={player.currentSong} onClose={closeNowPlaying} />}
+      {nowPlayingOpen && (
+        <NowPlaying
+          song={player.currentSong}
+          onClose={closeNowPlaying}
+          mini={mini}
+          controls={<MiniControls player={player} />}
+        />
+      )}
 
       <PlayerBar
         player={player}

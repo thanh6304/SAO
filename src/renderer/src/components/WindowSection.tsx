@@ -11,7 +11,8 @@ function WindowSection({ settings }: { settings: Settings }): React.JSX.Element 
 
   const options = [
     { key: 'notifications', label: t.settings.notifications, hint: t.settings.notificationsHint },
-    { key: 'closeToTray', label: t.settings.closeToTray, hint: t.settings.closeToTrayHint }
+    { key: 'closeToTray', label: t.settings.closeToTray, hint: t.settings.closeToTrayHint },
+    { key: 'miniOnBlur', label: t.settings.miniOnBlur, hint: t.settings.miniOnBlurHint }
   ] as const
 
   return (

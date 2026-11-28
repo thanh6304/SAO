@@ -13,6 +13,9 @@ import { youtubeSongPath } from '../../../shared/youtube'
 
 const PLAYER_ORIGIN = 'sao-player://app'
 
+// Chờ trước khi tạm dừng vì bị che: lúc chuyển app, cửa sổ bị che một thoáng rồi mới thành cửa sổ mini
+const HIDDEN_GRACE_MS = 1200
+
 // Mã lỗi của IFrame API
 const EMBED_BLOCKED = [101, 150]
 const NOT_AVAILABLE = 100
@@ -39,9 +42,17 @@ function YouTubeView(): React.JSX.Element {
       else audioService.externalEvent(event.data as ExternalEvent)
     }
 
-    // Thu nhỏ / ẩn xuống khay: không còn thấy trình phát → tạm dừng
+    // Thu nhỏ / ẩn / bị che: không còn thấy trình phát → tạm dừng
+    let hiddenTimer: number | undefined
+
     const handleVisibility = (): void => {
-      if (document.hidden && audioService.getSnapshot().externalId) audioService.pause()
+      window.clearTimeout(hiddenTimer)
+
+      if (!document.hidden) return
+
+      hiddenTimer = window.setTimeout(() => {
+        if (document.hidden && audioService.getSnapshot().externalId) audioService.pause()
+      }, HIDDEN_GRACE_MS)
     }
 
     window.addEventListener('message', handleMessage)
@@ -50,6 +61,7 @@ function YouTubeView(): React.JSX.Element {
     return () => {
       window.removeEventListener('message', handleMessage)
       document.removeEventListener('visibilitychange', handleVisibility)
+      window.clearTimeout(hiddenTimer)
       detach?.()
     }
   }, [])

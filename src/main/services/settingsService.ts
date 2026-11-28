@@ -18,7 +18,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   normalization: 'off',
   crossfadeSeconds: 0,
   notifications: true,
-  closeToTray: false
+  closeToTray: false,
+  miniOnBlur: true
 }
 
 export const MAX_CROSSFADE_SECONDS = 12
@@ -39,7 +40,8 @@ export function parseSettings(value: unknown): AppSettings {
     normalization: isNormalization(data.normalization) ? data.normalization : DEFAULT_SETTINGS.normalization,
     crossfadeSeconds: isCrossfade(data.crossfadeSeconds) ? data.crossfadeSeconds : DEFAULT_SETTINGS.crossfadeSeconds,
     notifications: typeof data.notifications === 'boolean' ? data.notifications : DEFAULT_SETTINGS.notifications,
-    closeToTray: typeof data.closeToTray === 'boolean' ? data.closeToTray : DEFAULT_SETTINGS.closeToTray
+    closeToTray: typeof data.closeToTray === 'boolean' ? data.closeToTray : DEFAULT_SETTINGS.closeToTray,
+    miniOnBlur: typeof data.miniOnBlur === 'boolean' ? data.miniOnBlur : DEFAULT_SETTINGS.miniOnBlur
   }
 }
 
@@ -73,7 +75,7 @@ export function applySettingsPatch(current: AppSettings, patch: unknown): AppSet
     next.crossfadeSeconds = data.crossfadeSeconds
   }
 
-  for (const key of ['notifications', 'closeToTray'] as const) {
+  for (const key of ['notifications', 'closeToTray', 'miniOnBlur'] as const) {
     if (key in data) {
       const value = data[key]
 

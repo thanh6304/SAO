@@ -88,7 +88,7 @@ describe('lời bài hát', () => {
 
 describe('thông báo đổi bài', () => {
   const status = (title: string | null, isPlaying = true): PlayerStatus => ({
-    hasSong: true, isPlaying, hasPrevious: true, hasNext: true, title, artist: 'x', artworkUrl: null
+    hasSong: true, isPlaying, hasPrevious: true, hasNext: true, title, artist: 'x', artworkUrl: null, linkPlaying: false
   })
   const away = { enabled: true, focused: false }
 

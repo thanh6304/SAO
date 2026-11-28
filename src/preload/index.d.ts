@@ -109,6 +109,8 @@ interface SAOApi {
   }
 
   player: {
+    setMini: (mini: boolean) => void
+    onMiniChanged: (listener: (mini: boolean) => void) => () => void
     reportStatus: (status: PlayerStatus) => void
     onCommand: (listener: (command: PlayerCommand) => void) => () => void
   }

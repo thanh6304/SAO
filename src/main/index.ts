@@ -94,6 +94,7 @@ import { createFolderWatcher } from './services/folderWatcher'
 import { syncLibrary } from './services/librarySyncService'
 import { extractAudioArgs } from './services/openFilesService'
 import { createFileStream, parseByteRange } from './services/mediaStream'
+import { enterMini, leaveMini, resetMini } from './services/miniWindowService'
 import { APP_REFERER, lookupVideo, PLAYER_CSP, PLAYER_PAGE, PLAYER_SCHEME } from './services/youtubeService'
 import { isVideoId, isYouTubeSong, parseYouTubeLink, watchUrl, youtubeIdOf, youtubeSongPath } from '../shared/youtube'
 import { suggestRelocations, type PathMove } from './services/pathUtils'
@@ -584,6 +585,28 @@ function refreshTray(): void {
 }
 
 // ========================================
+// CỬA SỔ MINI
+// ========================================
+
+// Chờ một nhịp sau khi mất focus: bấm nút thu nhỏ cũng làm mất focus, lúc đó KHÔNG được bật mini
+const BLUR_SETTLE_MS = 120
+
+function setMini(window: BrowserWindow, mini: boolean): void {
+  const changed = mini ? enterMini(window) : leaveMini(window)
+
+  if (changed) window.webContents.send('window:mini-changed', mini)
+}
+
+// Đang phát link YouTube mà người dùng chuyển sang app khác → giữ trình phát trên màn hình
+function handleBlur(window: BrowserWindow): void {
+  setTimeout(() => {
+    if (window.isDestroyed() || window.isFocused() || window.isMinimized() || !window.isVisible()) return
+
+    if (getSettings().miniOnBlur && lastStatus?.linkPlaying) setMini(window, true)
+  }, BLUR_SETTLE_MS)
+}
+
+// ========================================
 // ĐỔI NƠI LƯU DỮ LIỆU
 // ========================================
 
@@ -687,9 +710,13 @@ function createWindow(): void {
 
   const window = mainWindow
 
+  resetMini()
+  window.on('blur', () => handleBlur(window))
+
   window.on('close', (event) => {
     if (!isQuitting && getSettings().closeToTray && hasTray()) {
       event.preventDefault()
+      setMini(window, false)
       window.hide()
     }
   })
@@ -1381,6 +1408,12 @@ app.whenReady().then(async () => {
     return { result, paths }
   })
 
+
+  ipcMain.on('window:set-mini', (event, mini: unknown) => {
+    const window = BrowserWindow.fromWebContents(event.sender)
+
+    if (window && typeof mini === 'boolean') setMini(window, mini)
+  })
 
   // ========================================
   // IPC: YOUTUBE LINKS

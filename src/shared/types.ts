@@ -152,6 +152,9 @@ export interface PlayerStatus {
   title: string | null
   artist: string | null
 
+  // Đang phát một link YouTube (trình phát phải được giữ trên màn hình)
+  linkPlaying: boolean
+
   // sao-artwork://... — cho ảnh trên thông báo
   artworkUrl: string | null
 }
@@ -241,6 +244,9 @@ export interface AppSettings {
 
   // Đóng cửa sổ thì thu xuống khay hệ thống, nhạc chạy tiếp
   closeToTray: boolean
+
+  // Đang phát link YouTube mà chuyển sang app khác → tự thu thành cửa sổ mini
+  miniOnBlur: boolean
 }
 
 // settings:get — cài đặt + thông tin hệ thống mà trang Cài đặt cần

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 
 import { audioService } from '../services/audioService'
 import type { Player } from './usePlayer'
+import { isYouTubeSong } from '../../../shared/youtube'
 
 // Bước tua của nút tua trong bảng điều khiển media hệ thống
 const SEEK_STEP_SECONDS = 10
@@ -100,6 +101,7 @@ export function useSystemMediaControls(player: Player): void {
       hasNext: player.hasNext,
       title: song?.title ?? null,
       artist: song && song.artist !== 'Unknown' ? song.artist : null,
+      linkPlaying: player.isPlaying && song !== undefined && isYouTubeSong(song.filePath),
       // Chỉ ảnh trong cache (sao-artwork) — main kiểm tra lại
       artworkUrl: song?.artworkUrl?.startsWith('sao-artwork:') ? song.artworkUrl : null
     })

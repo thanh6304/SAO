@@ -234,6 +234,20 @@ const api = {
   },
 
   player: {
+    // Cửa sổ mini (video luôn nằm trên cùng)
+    setMini: (mini: boolean): void =>
+      ipcRenderer.send('window:set-mini', mini),
+
+    onMiniChanged: (listener: (mini: boolean) => void): (() => void) => {
+      const handler = (_: Electron.IpcRendererEvent, mini: unknown): void => listener(mini === true)
+
+      ipcRenderer.on('window:mini-changed', handler)
+
+      return () => {
+        ipcRenderer.removeListener('window:mini-changed', handler)
+      }
+    },
+
     reportStatus: (status: PlayerStatus): void =>
       ipcRenderer.send('player:status', status),
 

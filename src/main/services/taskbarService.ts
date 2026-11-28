@@ -179,6 +179,7 @@ export function parsePlayerStatus(value: unknown): PlayerStatus | null {
     hasNext: data.hasNext === true,
     title: text(data.title),
     artist: text(data.artist),
+    linkPlaying: data.linkPlaying === true,
     artworkUrl: text(data.artworkUrl)
   }
 }

@@ -2292,3 +2292,58 @@ ul {
   flex-direction: column;
   gap: 12px;
 }
+
+/* ========================================
+   CỬA SỔ MINI
+   ======================================== */
+
+/* Chỉ còn màn hình đang phát, phủ cả cửa sổ */
+.app.is-mini .now-playing {
+  display: flex;
+  flex-direction: column;
+  inset: 0;
+  gap: 6px;
+  padding: 6px;
+}
+
+.app.is-mini .now-playing__actions,
+.app.is-mini .youtube-view__bar,
+.app.is-mini .toast-stack {
+  display: none;
+}
+
+.app.is-mini .now-playing__song {
+  flex: 1;
+  min-height: 0;
+}
+
+.app.is-mini .video-view,
+.app.is-mini .youtube-view {
+  flex: 1;
+}
+
+/* Vẫn trên mức tối thiểu 200×200 của YouTube */
+.app.is-mini .youtube-view__frame {
+  min-height: 200px;
+}
+
+.app.is-mini .now-playing__art {
+  width: min(100%, 45vh);
+  margin-bottom: 6px;
+}
+
+.mini-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mini-controls__title {
+  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+  padding-left: 4px;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

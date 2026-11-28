@@ -232,3 +232,7 @@ export function ImageIcon(props: IconProps): React.JSX.Element {
 export function ExpandIcon(props: IconProps): React.JSX.Element {
   return <Svg {...props}><path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z" /></Svg>
 }
+
+export function MiniWindowIcon(props: IconProps): React.JSX.Element {
+  return <Svg {...props}><path d="M3 5h18v14H3zm2 2v10h14V7zm6 4h7v5h-7z" /></Svg>
+}

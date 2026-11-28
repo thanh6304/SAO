@@ -162,6 +162,9 @@ src/
   sao-player:`. Header `Referer: https://com.sao.musicplayer` là cách YouTube yêu cầu app desktop tự giới thiệu.
 - Vì có nội dung bên thứ ba: cửa sổ chạy `sandbox: true`, mọi quyền bị từ chối trừ toàn màn hình, link mở ngoài
   chỉ `https`. KHÔNG nới ba điều này.
+- Người dùng muốn video không dừng khi chuyển app → **cửa sổ mini** luôn nằm trên (`miniWindowService`): mất focus
+  lúc link đang phát thì tự thu nhỏ (cài đặt `miniOnBlur`). Đó là cách duy nhất; đừng bỏ việc tạm dừng khi bị ẩn.
+  Đổi chế độ chỉ đổi kích thước cửa sổ + CSS (`.app.is-mini`), KHÔNG dựng lại iframe (sẽ nạp lại video).
 - `audioService` coi trình phát là "nguồn ngoài" (`playExternal` / `attachExternal`); thanh phát, hàng đợi, đếm
   lượt nghe dùng chung. E2E giả lập YouTube (không phụ thuộc mạng) — sửa cầu nối thì thử thêm với mạng thật.
 
@@ -475,7 +478,9 @@ lần và mọi test lỗi "Cannot read properties of undefined (reading 'config
   tính theo thời gian BÀI nên 30 giây bài ≈ 8 giây thật.
 - File mẫu cắt ngắn giữ header thời lượng của file gốc (292 giây cho ~25 giây âm thanh): tua quá
   phần dữ liệu thật → lỗi code=2. Đó là lỗi của dữ liệu mẫu, không phải của app (đã kiểm chứng).
-- Hiện có: 171 unit test (`npm test`), 257 kiểm tra e2e trong 12 kịch bản (`npm run test:e2e`).
+- Hiện có: 171 unit test (`npm test`), 266 kiểm tra e2e trong 12 kịch bản (`npm run test:e2e`).
+- `npm run dev` chỉ nạp lại giao diện: sửa `src/main` hoặc preload thì phải TẮT và chạy lại (người dùng từng gặp
+  "Không lưu được link" vì phiên dev cũ chưa có IPC mới).
 - E2E chạy cửa sổ THẬT: đã gặp vài lần menu tự đóng / kịch bản lỗi ngẫu nhiên, chạy lại thì qua. Chưa tái hiện
   được khi gắn đầu dò; nghi do chuột / bàn phím đang dùng trên máy lọt vào cửa sổ test → nên để máy yên khi chạy.
 - `options.startupFiles` (harness) giả lập double-click lúc app chưa mở; `t.openWithSecondInstance` chạy tiến
@@ -670,7 +675,8 @@ Thiếu tính năng này thì mọi thao tác trên thư viện lớn phải l�
 
 - [x] Dán link → bài mang tên video, nằm chung thư viện / playlist / hàng đợi
 - [x] Phát bằng trình phát chính thức (đã thử với YouTube thật: video công khai phát được)
-- [ ] **Kiểm tra tay**: MV hay nghe (video nào bị cấm nhúng thì phải thấy thông báo và nút mở YouTube);
+- [x] Cửa sổ mini: chuyển sang app khác video vẫn phát
+- [ ] **Kiểm tra tay**: bấm sang VS Code THẬT khi link đang phát; MV hay nghe (video nào bị cấm nhúng thì phải thấy thông báo và nút mở YouTube);
       quảng cáo hiển thị bình thường; nghe được tiếng; thu nhỏ cửa sổ thì tạm dừng; bản cài đặt chạy được
 
 ### Phase 15 — Đồng bộ online (desktop)
