@@ -7,6 +7,7 @@
 
 const fs = require('node:fs')
 const path = require('node:path')
+const zlib = require('node:zlib')
 
 const SAMPLE_RATE = 8000
 
@@ -23,11 +24,62 @@ function id3Frame(id, text) {
   return Buffer.concat([header, body])
 }
 
+// Ảnh PNG một màu, tạo bằng code (CRC đúng chuẩn) — dùng làm ảnh bìa nhúng
+function solidPng(size, [r, g, b]) {
+  const pngChunk = (type, data) => {
+    const length = Buffer.alloc(4)
+    const crc = Buffer.alloc(4)
+    const typed = Buffer.concat([Buffer.from(type, 'ascii'), data])
+
+    length.writeUInt32BE(data.length)
+    crc.writeUInt32BE(zlib.crc32(typed))
+
+    return Buffer.concat([length, typed, crc])
+  }
+
+  const header = Buffer.alloc(13)
+
+  header.writeUInt32BE(size, 0)
+  header.writeUInt32BE(size, 4)
+  header[8] = 8 // 8 bit mỗi kênh
+  header[9] = 2 // RGB
+
+  // Mỗi dòng: byte filter 0 + các pixel RGB
+  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: size }, () => [r, g, b]).flat())])
+  const pixels = Buffer.concat(Array.from({ length: size }, () => row))
+
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk('IHDR', header),
+    pngChunk('IDAT', zlib.deflateSync(pixels)),
+    pngChunk('IEND', Buffer.alloc(0))
+  ])
+}
+
+// Ảnh bìa nhúng cho album "Hope": 64×64 màu cyan
+const COVER_PNG = solidPng(64, [85, 207, 255])
+
+function apicFrame(png) {
+  // mã hoá 0 (Latin-1) + MIME + NUL + loại ảnh 3 (bìa trước) + mô tả rỗng + NUL + dữ liệu
+  const body = Buffer.concat([
+    Buffer.from([0x00]),
+    Buffer.from('image/png', 'latin1'),
+    Buffer.from([0x00, 0x03, 0x00]),
+    png
+  ])
+  const header = Buffer.alloc(10)
+
+  header.write('APIC', 0, 'ascii')
+  header.writeUInt32BE(body.length, 4)
+
+  return Buffer.concat([header, body])
+}
+
 function id3Tag(tags) {
   const frames = Buffer.concat(
     Object.entries(tags)
       .filter(([, value]) => value !== undefined && value !== null)
-      .map(([id, value]) => id3Frame(id, value))
+      .map(([id, value]) => (id === 'APIC' ? apicFrame(value) : id3Frame(id, value)))
   )
   const size = frames.length
   const header = Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 0]) // "ID3" v2.3
@@ -91,9 +143,9 @@ function wav(seconds, frequency, tags) {
 // Đủ tình huống: album 2 đĩa, "feat." + album artist, tiếng Việt, thư mục lồng sâu,
 // bài không có tag, file rác có đuôi nhạc, file không phải nhạc.
 const SONGS = [
-  ['Music/Hope Album/01 Intro.wav', 40, { TIT2: 'Intro', TPE1: 'Aurora', TPE2: 'Aurora', TALB: 'Hope', TRCK: '1/3', TPOS: '1/2', TYER: '2021', TCON: 'Pop' }],
-  ['Music/Hope Album/03 Outro.wav', 42, { TIT2: 'Outro', TPE1: 'Aurora feat. Nova', TPE2: 'Aurora', TALB: 'Hope', TRCK: '3/3', TPOS: '1/2', TYER: '2021', TCON: 'Pop' }],
-  ['Music/Hope Album/CD2/01 Bonus.wav', 44, { TIT2: 'Bonus', TPE1: 'Aurora', TPE2: 'Aurora', TALB: 'Hope', TRCK: '1', TPOS: '2/2', TYER: '2021', TCON: 'Pop' }],
+  ['Music/Hope Album/01 Intro.wav', 40, { TIT2: 'Intro', TPE1: 'Aurora', TPE2: 'Aurora', TALB: 'Hope', TRCK: '1/3', TPOS: '1/2', TYER: '2021', TCON: 'Pop', APIC: COVER_PNG }],
+  ['Music/Hope Album/03 Outro.wav', 42, { TIT2: 'Outro', TPE1: 'Aurora feat. Nova', TPE2: 'Aurora', TALB: 'Hope', TRCK: '3/3', TPOS: '1/2', TYER: '2021', TCON: 'Pop', APIC: COVER_PNG }],
+  ['Music/Hope Album/CD2/01 Bonus.wav', 44, { TIT2: 'Bonus', TPE1: 'Aurora', TPE2: 'Aurora', TALB: 'Hope', TRCK: '1', TPOS: '2/2', TYER: '2021', TCON: 'Pop', APIC: COVER_PNG }],
   ['Music/Vpop/Lạc Trôi.wav', 46, { TIT2: 'Lạc Trôi', TPE1: 'Sơn Tùng M-TP', TALB: 'Đi Để Trở Về', TRCK: '2', TYER: '2017', TCON: 'V-Pop' }],
   ['Music/Vpop/Nơi Này Có Anh.wav', 48, { TIT2: 'Nơi Này Có Anh', TPE1: 'Sơn Tùng M-TP', TALB: 'Đi Để Trở Về', TRCK: '1', TYER: '2017', TCON: 'V-Pop' }],
   ['Music/a/b/c/Loose.wav', 36, { TIT2: 'Loose Track', TPE1: 'Zed' }]

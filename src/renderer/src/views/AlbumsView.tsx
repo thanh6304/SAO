@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useDeferredValue, useMemo, useState } from 'react'
 
 import AlbumCard from '../components/AlbumCard'
 import PageHeader from '../components/PageHeader'
@@ -19,9 +19,14 @@ interface AlbumsViewProps {
 function AlbumsView({ albums, onOpenAlbum, onPlayAlbum }: AlbumsViewProps): React.JSX.Element {
   const [query, setQuery] = useState('')
 
+  // Ô nhập cập nhật ngay; việc lọc (nặng với thư viện lớn) chạy sau, không chặn gõ phím
+  const deferredQuery = useDeferredValue(query)
+
   const visible = useMemo(
-    () => albums.filter((album) => matchesText(query, album.title, album.artist, album.year?.toString() ?? null)),
-    [albums, query]
+    () => albums.filter((album) =>
+      matchesText(deferredQuery, album.title, album.artist, album.year?.toString() ?? null)
+    ),
+    [albums, deferredQuery]
   )
 
   return (

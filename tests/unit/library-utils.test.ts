@@ -23,7 +23,7 @@ function song(fields: Partial<LibraryItem>): LibraryItem {
     discNumber: null,
     year: null,
     genre: null,
-    artworkDataUrl: null,
+    artworkUrl: null,
     artworkSource: 'none',
     artworkStatus: 'pending',
     available: true,
@@ -88,7 +88,7 @@ describe('sắp xếp', () => {
 
 describe('album / nghệ sĩ', () => {
   const t1 = song({ title: 'Intro', album: 'Hope', artist: 'A feat. B', albumArtist: 'A', trackNumber: 1, discNumber: 1, year: 2021 })
-  const t2 = song({ title: 'Outro', album: 'Hope', artist: 'A', trackNumber: 3, discNumber: 1, year: 2021, artworkDataUrl: 'data:x' })
+  const t2 = song({ title: 'Outro', album: 'Hope', artist: 'A', trackNumber: 3, discNumber: 1, year: 2021, artworkUrl: 'data:x' })
   const t3 = song({ title: 'Disc2', album: 'Hope', artist: 'A', trackNumber: 1, discNumber: 2, year: 2021 })
   const t4 = song({ title: 'Other', album: 'Hope', artist: 'Z', year: 2019 })
   const unknown = song({ title: 'C' })
@@ -99,7 +99,7 @@ describe('album / nghệ sĩ', () => {
 
     expect(albums).toHaveLength(2)
     expect(titles(hope.songs)).toEqual(['Intro', 'Outro', 'Disc2'])
-    expect(hope.artworkDataUrl).toBe('data:x')
+    expect(hope.artworkUrl).toBe('data:x')
     expect(hope.year).toBe(2021)
   })
 

@@ -27,7 +27,6 @@ import type { ImportProgress, ImportResult } from '../shared/types'
 
 import {
   findAudioFiles,
-  getFileStamp,
   mapWithConcurrency,
   scanSong,
   SUPPORTED_AUDIO_EXTENSIONS
@@ -72,6 +71,8 @@ import {
   getStoredFilePaths,
   getStoredSongs,
   getStoredStamp,
+  ARTWORK_PROTOCOL,
+  resolveArtworkRequest,
   hasSong,
   initLibrary,
   markArtworkNotFound,
@@ -79,6 +80,7 @@ import {
   setSongArtwork,
   toLibrarySongs,
   updateScannedSongs,
+  type FileStamp,
   type ScannedSong
 } from './services/libraryService'
 
@@ -102,6 +104,14 @@ protocol.registerSchemesAsPrivileged([
       secure: true,
       supportFetchAPI: true,
       corsEnabled: true
+    }
+  },
+  {
+    // Ảnh bìa trong cache (userData/artwork) — xem libraryService.resolveArtworkRequest
+    scheme: ARTWORK_PROTOCOL,
+    privileges: {
+      standard: true,
+      secure: true
     }
   }
 ])
@@ -146,21 +156,38 @@ async function authorizeAudioFile(filePath: string): Promise<string | null> {
   }
 }
 
-// Kiểm tra lại toàn bộ file trong thư viện, cấp quyền cho file còn tồn tại
-async function authorizeLibraryFiles(): Promise<Set<string>> {
-  const available = new Set<string>()
+// Kết quả kiểm tra file thư viện gần nhất: file còn tồn tại → dấu vết (kích thước + thời điểm sửa)
+let lastFileCheck: { at: number; files: Map<string, FileStamp> } | null = null
 
-  await Promise.all(
-    getStoredFilePaths().map(async (filePath) => {
-      const realPath = await authorizeAudioFile(filePath)
+// Dùng lại kết quả kiểm tra nếu vừa làm (library:get rồi ngay sau đó library:refresh)
+const FILE_CHECK_REUSE_MS = 30_000
 
-      if (realPath === filePath) {
-        available.add(filePath)
+// Kiểm tra toàn bộ file trong thư viện: MỘT lần stat mỗi file → biết còn tồn tại (cấp quyền phát)
+// VÀ có bị sửa không (refresh). Đã đo với 5.000 bài: cách cũ realpath + stat 3 lần mỗi file
+// (10.000 realpath, 15.000 stat) làm nghẽn thread pool, library:get mất ~1,5 giây.
+//
+// Không cần realpath ở đây: thư viện đã lưu đường dẫn THẬT lúc import. Khi phát,
+// getAuthorizedAudioPath vẫn realpath lại — nếu file bị thay bằng symlink trỏ chỗ khác, đường
+// dẫn thật sẽ khác đường dẫn đã cấp quyền → bị từ chối.
+async function checkLibraryFiles(): Promise<Map<string, FileStamp>> {
+  const files = new Map<string, FileStamp>()
+
+  await mapWithConcurrency(getStoredFilePaths(), async (filePath) => {
+    try {
+      const stats = await fs.stat(filePath)
+
+      if (stats.isFile() && supportedAudioExtensions.has(extname(filePath).toLowerCase())) {
+        authorizedAudioFiles.add(filePath)
+        files.set(filePath, { size: stats.size, modifiedAt: Math.round(stats.mtimeMs) })
       }
-    })
-  )
+    } catch {
+      // Không còn tồn tại / ổ đĩa bị rút
+    }
+  }, undefined, 64)
 
-  return available
+  lastFileCheck = { at: Date.now(), files }
+
+  return files
 }
 
 // ========================================
@@ -351,6 +378,30 @@ app.whenReady().then(async () => {
   await initPlaylists(hasSong)
   await initStats(hasSong)
 
+  // Ảnh bìa: chỉ phục vụ file <sha1>.<ext> trong thư mục cache.
+  // Tên file là hash nội dung → ảnh không bao giờ đổi dưới cùng một URL → cache vĩnh viễn.
+  protocol.handle(ARTWORK_PROTOCOL, async (request) => {
+    const target = resolveArtworkRequest(request.url)
+
+    if (!target) {
+      return new Response('Not found', { status: 404 })
+    }
+
+    try {
+      const data = await fs.readFile(target.filePath)
+
+      return new Response(data, {
+        headers: {
+          'Content-Type': target.mimeType,
+          'Content-Length': String(data.byteLength),
+          'Cache-Control': 'public, max-age=31536000, immutable'
+        }
+      })
+    } catch {
+      return new Response('Not found', { status: 404 })
+    }
+  })
+
   protocol.handle('sao-audio', async (request) => {
     const token = new URL(request.url).hostname
     const filePath = audioSources.get(token)
@@ -454,7 +505,7 @@ app.whenReady().then(async () => {
   // Toàn bộ thư viện, kèm trạng thái file còn tồn tại hay không
   ipcMain.handle('library:get', async () => {
 
-    const available = await authorizeLibraryFiles()
+    const available = await checkLibraryFiles()
 
     return await getLibrarySongs((filePath) => available.has(filePath))
   })
@@ -511,19 +562,21 @@ app.whenReady().then(async () => {
   // Trả về các bài đã thay đổi.
   ipcMain.handle('library:refresh', async () => {
 
-    const available = await authorizeLibraryFiles()
+    // Vừa kiểm tra lúc library:get → dùng lại, không stat lần nữa
+    const available = lastFileCheck && Date.now() - lastFileCheck.at < FILE_CHECK_REUSE_MS
+      ? lastFileCheck.files
+      : await checkLibraryFiles()
 
     // 1. Tìm file thay đổi (hoặc bản ghi cũ chưa có dấu vết)
     const changed: string[] = []
 
-    await mapWithConcurrency([...available], async (filePath) => {
+    for (const [filePath, current] of available) {
       const stored = getStoredStamp(filePath)
-      const current = await getFileStamp(filePath)
 
       if (!stored || stored.size !== current.size || stored.modifiedAt !== current.modifiedAt) {
         changed.push(filePath)
       }
-    })
+    }
 
     if (changed.length === 0) {
       return []

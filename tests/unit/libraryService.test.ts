@@ -67,9 +67,11 @@ describe('libraryService', () => {
     const songs = await lib.getLibrarySongs((p) => p !== 'C:/music/2.mp3')
 
     expect(songs).toHaveLength(3)
-    expect(songs[0].artworkDataUrl).toBe(PNG_A)
+    // Ảnh gửi dạng URL tới cache, không phải base64
+    expect(songs[0].artworkUrl).toMatch(/^sao-artwork:[/][/]art[/][0-9a-f]{40}[.]png$/)
+    expect(songs[1].artworkUrl).toBe(songs[0].artworkUrl)
     expect(songs[0]).toMatchObject({ trackNumber: 1, year: 2020, genre: 'Pop', artworkStatus: 'done' })
-    expect(songs[2]).toMatchObject({ artworkStatus: 'pending', artworkDataUrl: null })
+    expect(songs[2]).toMatchObject({ artworkStatus: 'pending', artworkUrl: null })
     expect(songs[1].available).toBe(false)
     expect(lib.getStoredStamp('C:/music/1.mp3')).toEqual(stamp)
   })
@@ -106,6 +108,28 @@ describe('libraryService', () => {
     expect(songs.find((s) => s.fileName === '3.mp3')?.artworkSource).toBe('online')
   })
 
+  it('protocol sao-artwork: chỉ phục vụ file trong cache, đúng dạng <sha1>.<ext>', async () => {
+    const songs = await lib.getLibrarySongs(() => true)
+    const url = songs.find((s) => s.fileName === '3.mp3')!.artworkUrl!
+    const target = lib.resolveArtworkRequest(url)
+
+    expect(target?.mimeType).toBe('image/png')
+    expect(target?.filePath.startsWith(join(userData.path, 'artwork'))).toBe(true)
+
+    const sha = 'a'.repeat(40)
+
+    for (const evil of [
+      'sao-artwork://art/..%2F..%2Flibrary.json',
+      'sao-artwork://art/../library.json',
+      'sao-artwork://other/' + sha + '.png',
+      'sao-artwork://art/' + sha + '.exe',
+      'sao-artwork://art/sub/' + sha + '.png',
+      'not a url'
+    ]) {
+      expect(lib.resolveArtworkRequest(evil), evil).toBeNull()
+    }
+  })
+
   it('xoá bài → dọn ảnh không còn ai dùng', async () => {
     await lib.removeSongs(['C:/music/2.mp3'])
     expect(await artworkFiles()).toBe(1) // còn ảnh online của bài 3
@@ -128,7 +152,7 @@ describe('libraryService', () => {
     const songs = await lib.getLibrarySongs(() => true)
 
     expect(songs).toHaveLength(1)
-    expect(songs[0]).toMatchObject({ artworkDataUrl: null, artworkStatus: 'pending' })
+    expect(songs[0]).toMatchObject({ artworkUrl: null, artworkStatus: 'pending' })
   })
 
   it('library.json hỏng → bắt đầu trống, giữ bản sao file hỏng', async () => {

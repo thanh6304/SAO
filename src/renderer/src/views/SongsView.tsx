@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useDeferredValue, useMemo, useState } from 'react'
 
 import ImportButton from '../components/ImportButton'
 import PageHeader from '../components/PageHeader'
@@ -62,16 +62,19 @@ function SongsView({
 }: SongsViewProps): React.JSX.Element {
 
   const [query, setQuery] = useState('')
+
+  // Ô nhập cập nhật ngay; việc lọc (nặng với thư viện lớn) chạy sau, không chặn gõ phím
+  const deferredQuery = useDeferredValue(query)
   const [sort, setSort] = usePersistentState<SongSort>('songs-sort', DEFAULT_SORT, isSongSort)
 
   const visible = useMemo(
-    () => sortSongs(songs.filter(createSongMatcher(query)), sort.key, sort.direction),
-    [songs, query, sort]
+    () => sortSongs(songs.filter(createSongMatcher(deferredQuery)), sort.key, sort.direction),
+    [songs, deferredQuery, sort]
   )
 
   // Ngữ cảnh phát = đúng danh sách đang hiển thị.
   // Không lọc + thứ tự mặc định → null (cả thư viện: bài mới import tự nối vào).
-  const isDefaultList = !query.trim() && sort.key === 'added' && sort.direction === 'asc'
+  const isDefaultList = !deferredQuery.trim() && sort.key === 'added' && sort.direction === 'asc'
 
   const context = useMemo(
     () => (isDefaultList ? null : visible.map((song) => song.filePath)),
@@ -85,7 +88,7 @@ function SongsView({
     [toggleSong, context]
   )
 
-  const subtitle = query.trim()
+  const subtitle = deferredQuery.trim()
     ? `${visible.length} of ${pluralize(songs.length, 'song')}`
     : songs.length > 0
       ? `${pluralize(songs.length, 'song')} · ${formatTotalDuration(totalDuration(songs))}`

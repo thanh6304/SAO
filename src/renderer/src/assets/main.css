@@ -567,12 +567,14 @@ ul {
 }
 
 .song-list__rows {
-  padding-top: 6px;
+  /* padding do danh sách ảo đặt (khoảng trống thay cho dòng không vẽ) */
+  margin-top: 6px;
 }
 
 .song-row {
   position: relative;
-  min-height: 60px;
+  /* Cố định — danh sách ảo (SongList ROW_HEIGHT) tính vị trí theo con số này */
+  height: 60px;
   border-radius: var(--radius-sm);
   cursor: pointer;
   transition: background 100ms;

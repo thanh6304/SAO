@@ -20,8 +20,8 @@ function ArtistCard({ artist, onOpen }: ArtistCardProps): React.JSX.Element {
       aria-label={`Open artist ${displayArtist(artist.name)}`}
     >
       <span className="artist-card__art">
-        {artist.artworkDataUrl ? (
-          <img src={artist.artworkDataUrl} alt="" />
+        {artist.artworkUrl ? (
+          <img src={artist.artworkUrl} alt="" />
         ) : (
           <ArtistIcon size={56} />
         )}

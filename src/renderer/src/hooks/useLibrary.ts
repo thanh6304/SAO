@@ -97,7 +97,7 @@ export function useLibrary(notify: Notify): Library {
         // Chắc chắn → dùng luôn (main đã lưu vào thư viện)
         if (result.status === 'matched') {
           updateSong(filePath, {
-            artworkDataUrl: result.option.artworkDataUrl,
+            artworkUrl: result.option.artworkDataUrl,
             artworkSource: 'online',
             artworkLookup: 'done',
             artworkOptions: []
@@ -128,7 +128,7 @@ export function useLibrary(notify: Notify): Library {
   const selectArtwork = useCallback(
     (filePath: string, option: ArtworkOption): void => {
       updateSong(filePath, {
-        artworkDataUrl: option.artworkDataUrl,
+        artworkUrl: option.artworkDataUrl,
         artworkSource: 'online',
         artworkLookup: 'done',
         artworkOptions: []
@@ -193,7 +193,7 @@ export function useLibrary(notify: Notify): Library {
               if (!fresh) return song
 
               // Giữ trạng thái tìm ảnh đang dở nếu file vẫn chưa có ảnh
-              return fresh.artworkDataUrl
+              return fresh.artworkUrl
                 ? toLibraryItem(fresh)
                 : { ...toLibraryItem(fresh), artworkLookup: song.artworkLookup, artworkOptions: song.artworkOptions }
             })

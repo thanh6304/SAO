@@ -41,6 +41,24 @@ export function normalizeForSearch(value: string): string {
     .trim()
 }
 
+// Chuỗi tìm kiếm đã chuẩn hoá của từng bài, tính MỘT lần.
+// Khoá là object bài hát: bài bị sửa → object mới → tự tính lại; bài bị xoá → tự giải phóng.
+// (Đã đo: không cache thì mỗi phím gõ phải bỏ dấu lại toàn bộ 5.000 bài.)
+const searchTextCache = new WeakMap<LibraryItem, string>()
+
+function searchTextOf(song: LibraryItem): string {
+  let text = searchTextCache.get(song)
+
+  if (text === undefined) {
+    text = normalizeForSearch(
+      [song.title, song.artist, song.album, song.albumArtist ?? '', song.genre ?? '', song.fileName].join(' ')
+    )
+    searchTextCache.set(song, text)
+  }
+
+  return text
+}
+
 // Mọi từ trong câu tìm kiếm đều phải xuất hiện (ở bất kỳ trường nào)
 export function createSongMatcher(query: string): (song: LibraryItem) => boolean {
   const words = normalizeForSearch(query).split(/\s+/).filter(Boolean)
@@ -48,9 +66,7 @@ export function createSongMatcher(query: string): (song: LibraryItem) => boolean
   if (words.length === 0) return () => true
 
   return (song) => {
-    const haystack = normalizeForSearch(
-      [song.title, song.artist, song.album, song.albumArtist ?? '', song.genre ?? '', song.fileName].join(' ')
-    )
+    const haystack = searchTextOf(song)
 
     return words.every((word) => haystack.includes(word))
   }
@@ -147,7 +163,7 @@ export interface Album {
   title: string
   artist: string
   year: number | null
-  artworkDataUrl: string | null
+  artworkUrl: string | null
   songs: LibraryItem[]
   duration: number
 }
@@ -170,7 +186,7 @@ export function groupAlbums(songs: LibraryItem[]): Album[] {
         title: song.album,
         artist: primaryArtist(song),
         year: null,
-        artworkDataUrl: null,
+        artworkUrl: null,
         songs: [],
         duration: 0
       }
@@ -179,7 +195,7 @@ export function groupAlbums(songs: LibraryItem[]): Album[] {
 
     album.songs.push(song)
     album.duration += song.duration ?? 0
-    album.artworkDataUrl ??= song.artworkDataUrl
+    album.artworkUrl ??= song.artworkUrl
 
     if (song.year !== null && (album.year === null || song.year < album.year)) {
       album.year = song.year
@@ -199,7 +215,7 @@ export interface Artist {
   name: string
   songs: LibraryItem[]
   albums: Album[]
-  artworkDataUrl: string | null
+  artworkUrl: string | null
 }
 
 export function groupArtists(songs: LibraryItem[]): Artist[] {
@@ -223,7 +239,7 @@ export function groupArtists(songs: LibraryItem[]): Artist[] {
         name: primaryArtist(artistSongs[0]),
         albums,
         songs: albums.flatMap((album) => album.songs),
-        artworkDataUrl: albums.find((album) => album.artworkDataUrl)?.artworkDataUrl ?? null
+        artworkUrl: albums.find((album) => album.artworkUrl)?.artworkUrl ?? null
       }
     })
     .sort((a, b) => compareText(a.name, b.name))

@@ -243,24 +243,38 @@ async function saveArtwork(dataUrl: string): Promise<string | null> {
   return fileName
 }
 
-// Đọc ảnh từ cache thành data URL
-async function readArtwork(fileName: string): Promise<string | null> {
+// ========================================
+// 4b. PROTOCOL sao-artwork://
+// Giao diện tải ảnh bìa qua URL thay vì nhận base64 (xem index.ts: protocol.handle)
+// ========================================
 
-  const extension = fileName.split('.').pop() ?? ''
-  const mimeType = EXTENSION_TYPES[extension]
+export const ARTWORK_PROTOCOL = 'sao-artwork'
 
-  if (!mimeType || !ARTWORK_FILE_PATTERN.test(fileName)) {
-    return null
-  }
+// Tên file đã kiểm tra → URL. Host cố định "art" (scheme "standard" bắt buộc có host).
+export function artworkUrlFor(fileName: string): string {
+  return `${ARTWORK_PROTOCOL}://art/${fileName}`
+}
+
+// URL từ request → đường dẫn file trong cache + MIME type.
+// CHỈ nhận đúng dạng <sha1>.<ext> — không có "..", không có "/" → không thoát ra ngoài cache được.
+export function resolveArtworkRequest(url: string): { filePath: string; mimeType: string } | null {
+  let fileName: string
 
   try {
-    const data = await fs.readFile(join(getArtworkDir(), fileName))
+    const parsed = new URL(url)
 
-    return `data:${mimeType};base64,${data.toString('base64')}`
+    if (parsed.hostname !== 'art') return null
+
+    fileName = decodeURIComponent(parsed.pathname.replace(/^\//, ''))
   } catch {
-    // File ảnh bị xoá khỏi cache → coi như chưa có ảnh
     return null
   }
+
+  if (!ARTWORK_FILE_PATTERN.test(fileName)) return null
+
+  const mimeType = EXTENSION_TYPES[fileName.split('.').pop() ?? '']
+
+  return mimeType ? { filePath: join(getArtworkDir(), fileName), mimeType } : null
 }
 
 // Xoá ảnh không còn bài nào dùng
@@ -392,50 +406,43 @@ export async function toLibrarySongs(
   isAvailable: (filePath: string) => boolean
 ): Promise<LibrarySong[]> {
 
-  // Mỗi file ảnh chỉ đọc một lần dù nhiều bài dùng chung
-  const artworkCache = new Map<string, Promise<string | null>>()
+  // Ảnh gửi dưới dạng URL (sao-artwork://), KHÔNG đọc file thành base64.
+  // Chỉ cần biết file ảnh còn trong cache không: đọc danh sách thư mục MỘT lần.
+  const existingArtwork = new Set(await fs.readdir(getArtworkDir()).catch(() => [] as string[]))
 
-  return Promise.all(
-    storedSongs.map(async (song) => {
+  return storedSongs.map((song): LibrarySong => {
 
-      let artworkDataUrl: string | null = null
+    const artworkUrl = song.artworkFile && existingArtwork.has(song.artworkFile)
+      ? artworkUrlFor(song.artworkFile)
+      : null
 
-      if (song.artworkFile) {
-        if (!artworkCache.has(song.artworkFile)) {
-          artworkCache.set(song.artworkFile, readArtwork(song.artworkFile))
-        }
+    const hasArtwork = artworkUrl !== null
 
-        artworkDataUrl = await artworkCache.get(song.artworkFile)!
-      }
+    return {
+      filePath: song.filePath,
+      fileName: song.fileName,
+      title: song.title,
+      artist: song.artist,
+      album: song.album,
+      duration: song.duration,
+      format: song.format,
 
-      const hasArtwork = artworkDataUrl !== null
+      albumArtist: song.albumArtist,
+      trackNumber: song.trackNumber,
+      discNumber: song.discNumber,
+      year: song.year,
+      genre: song.genre,
 
-      return {
-        filePath: song.filePath,
-        fileName: song.fileName,
-        title: song.title,
-        artist: song.artist,
-        album: song.album,
-        duration: song.duration,
-        format: song.format,
+      artworkUrl,
+      artworkSource: hasArtwork ? song.artworkSource : 'none',
+      artworkStatus: hasArtwork
+        ? 'done'
+        : song.artworkStatus === 'not-found' ? 'not-found' : 'pending',
 
-        albumArtist: song.albumArtist,
-        trackNumber: song.trackNumber,
-        discNumber: song.discNumber,
-        year: song.year,
-        genre: song.genre,
-
-        artworkDataUrl,
-        artworkSource: hasArtwork ? song.artworkSource : 'none',
-        artworkStatus: hasArtwork
-          ? 'done'
-          : song.artworkStatus === 'not-found' ? 'not-found' : 'pending',
-
-        available: isAvailable(song.filePath),
-        addedAt: song.addedAt
-      }
-    })
-  )
+      available: isAvailable(song.filePath),
+      addedAt: song.addedAt
+    }
+  })
 }
 
 export async function getLibrarySongs(

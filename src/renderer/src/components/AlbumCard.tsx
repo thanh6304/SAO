@@ -25,7 +25,7 @@ function AlbumCard({ album, showArtist = true, onOpen, onPlay }: AlbumCardProps)
         aria-label={`Open album ${displayAlbum(album.title)}`}
       >
         <span className="album-card__art">
-          <ArtworkThumb src={album.artworkDataUrl} fluid />
+          <ArtworkThumb src={album.artworkUrl} fluid />
         </span>
 
         <span className="album-card__title">{displayAlbum(album.title)}</span>

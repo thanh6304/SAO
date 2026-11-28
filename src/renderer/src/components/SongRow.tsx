@@ -148,7 +148,7 @@ function SongRow({
       </span>
 
       <ArtworkThumb
-        src={song.artworkDataUrl}
+        src={song.artworkUrl}
         size={44}
         searching={song.artworkLookup === 'searching'}
       />

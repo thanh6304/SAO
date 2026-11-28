@@ -36,6 +36,12 @@ run(async (t) => {
   await t.wait(400)
   const albums = await t.js("[...document.querySelectorAll('.album-card__title')].map((e) => e.textContent)")
   t.ok(albums.join('|') === 'Đi Để Trở Về|Hope|Unknown album', `albums: ${albums.join(', ')}`)
+  // Ảnh bìa qua protocol sao-artwork:// (không còn base64) và THẬT SỰ tải được
+  await t.waitFor("[...document.querySelectorAll('.album-card img')].every((img) => img.complete)")
+  const covers = await t.js("[...document.querySelectorAll('.album-card img')].map((img) => ({ src: img.src.slice(0, 26), width: img.naturalWidth }))")
+  t.ok(covers.length === 1 && covers[0].src === 'sao-artwork://art/' + covers[0].src.slice(18) && covers[0].width === 64, `ảnh bìa nhúng hiện qua sao-artwork:// và tải được: ${JSON.stringify(covers)}`)
+  t.ok(!(await t.js("[...document.images].some((img) => img.src.startsWith('data:'))")), 'không còn ảnh base64 trong trang')
+
   await t.click('[aria-label="Open album Hope"]')
   await t.wait(400)
   const rows = await t.js("[...document.querySelectorAll('.song-row')].map((r) => r.querySelector('.song-row__number').textContent + ' ' + r.querySelector('.song-row__title').textContent)")

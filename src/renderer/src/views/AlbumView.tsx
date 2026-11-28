@@ -48,7 +48,7 @@ function AlbumView({ album, player, handlers, onBack, onOpenArtist }: AlbumViewP
         eyebrow="Album"
         title={displayAlbum(album.title)}
         onBack={onBack}
-        artwork={<ArtworkThumb src={album.artworkDataUrl} size={176} />}
+        artwork={<ArtworkThumb src={album.artworkUrl} size={176} />}
         subtitle={
           <>
             <button type="button" className="link-button link-button--strong" onClick={() => onOpenArtist(album.artist)}>

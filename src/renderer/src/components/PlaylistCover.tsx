@@ -14,7 +14,7 @@ interface PlaylistCoverProps {
 }
 
 function PlaylistCover({ songs, size, icon, className = '' }: PlaylistCoverProps): React.JSX.Element {
-  const artworks = [...new Set(songs.map((song) => song.artworkDataUrl).filter((src): src is string => !!src))]
+  const artworks = [...new Set(songs.map((song) => song.artworkUrl).filter((src): src is string => !!src))]
 
   return (
     <span className={`playlist-cover ${className}`} style={{ width: size, height: size }} aria-hidden="true">

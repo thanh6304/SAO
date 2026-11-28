@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useDeferredValue, useMemo, useState } from 'react'
 
 import ArtistCard from '../components/ArtistCard'
 import PageHeader from '../components/PageHeader'
@@ -18,9 +18,12 @@ interface ArtistsViewProps {
 function ArtistsView({ artists, onOpenArtist }: ArtistsViewProps): React.JSX.Element {
   const [query, setQuery] = useState('')
 
+  // Ô nhập cập nhật ngay; việc lọc (nặng với thư viện lớn) chạy sau, không chặn gõ phím
+  const deferredQuery = useDeferredValue(query)
+
   const visible = useMemo(
-    () => artists.filter((artist) => matchesText(query, artist.name)),
-    [artists, query]
+    () => artists.filter((artist) => matchesText(deferredQuery, artist.name)),
+    [artists, deferredQuery]
   )
 
   return (

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import type { LibraryItem } from '../types'
 import { displayAlbum } from '../utils/library'
@@ -15,6 +15,15 @@ export interface SecondaryColumn {
 }
 
 const ALBUM_COLUMN: SecondaryColumn = { label: 'Album', value: (song) => displayAlbum(song.album) }
+
+// Chiều cao một dòng — PHẢI khớp `.song-row { height }` trong main.css (danh sách ảo tính theo nó)
+const ROW_HEIGHT = 60
+
+// Số dòng vẽ thêm phía trên / dưới vùng nhìn thấy (cuộn nhanh không thấy khoảng trống)
+const OVERSCAN_ROWS = 10
+
+// Lần vẽ đầu (chưa đo được vùng cuộn): đủ lấp một màn hình lớn
+const INITIAL_ROWS = 40
 
 interface SongListProps {
   songs: LibraryItem[]
@@ -110,6 +119,47 @@ function SongList({
 
   const showSecondary = secondaryColumn !== null
 
+  // ----------------------------------------
+  // Danh sách ảo: chỉ vẽ các dòng đang nhìn thấy (+ dự phòng).
+  // Đã đo với 5.000 bài: vẽ hết = 95.000 phần tử DOM, cuộn ~35 fps.
+  // ----------------------------------------
+
+  const listRef = useRef<HTMLUListElement>(null)
+  const [range, setRange] = useState({ start: 0, end: INITIAL_ROWS })
+
+  useLayoutEffect(() => {
+    const list = listRef.current
+    const scroller = list?.closest<HTMLElement>('.content')
+
+    if (!list || !scroller) return
+
+    const update = (): void => {
+      // Vị trí của danh sách bên trong vùng cuộn (phía trên có tiêu đề, nút, có thể có lưới album)
+      const listTop = list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
+      const visibleTop = scroller.scrollTop - listTop
+
+      const start = Math.max(0, Math.floor(visibleTop / ROW_HEIGHT) - OVERSCAN_ROWS)
+      const end = Math.min(songs.length, Math.ceil((visibleTop + scroller.clientHeight) / ROW_HEIGHT) + OVERSCAN_ROWS)
+
+      setRange((current) => (current.start === start && current.end === end ? current : { start, end }))
+    }
+
+    update()
+
+    scroller.addEventListener('scroll', update, { passive: true })
+
+    const observer = new ResizeObserver(update)
+    observer.observe(scroller)
+
+    return () => {
+      scroller.removeEventListener('scroll', update)
+      observer.disconnect()
+    }
+  }, [songs.length])
+
+  const start = Math.min(range.start, songs.length)
+  const end = Math.min(Math.max(range.end, start), songs.length)
+
   return (
     <section className={`song-list${showSecondary ? '' : ' song-list--no-album'}`} aria-label="Songs">
       <div className="song-list__header" aria-hidden="true">
@@ -122,8 +172,14 @@ function SongList({
         <span />
       </div>
 
-      <ul className="song-list__rows">
-        {songs.map((song, index) => {
+      <ul
+        ref={listRef}
+        className="song-list__rows"
+        // Khoảng trống thay cho các dòng không vẽ → thanh cuộn vẫn đúng chiều dài
+        style={{ paddingTop: start * ROW_HEIGHT, paddingBottom: (songs.length - end) * ROW_HEIGHT }}
+      >
+        {songs.slice(start, end).map((song, offset) => {
+          const index = start + offset
           const isCurrent = song.filePath === currentFilePath
 
           const dragState = !drag

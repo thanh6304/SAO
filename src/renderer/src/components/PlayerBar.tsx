@@ -119,7 +119,7 @@ function PlayerBar({ player, queueOpen, isLiked, onToggleLike, onToggleQueue }: 
     <footer className="player-bar" aria-label="Player">
       {/* Bài đang phát */}
       <div className="player-bar__now">
-        <ArtworkThumb src={song?.artworkDataUrl ?? null} size={56} />
+        <ArtworkThumb src={song?.artworkUrl ?? null} size={56} />
 
         <div className="player-bar__info">
           <div className="player-bar__title">{song?.title ?? 'Nothing playing'}</div>

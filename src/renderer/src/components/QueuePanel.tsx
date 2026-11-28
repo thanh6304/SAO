@@ -29,7 +29,7 @@ function QueueItemContent({ song, isCurrent = false, onPlay, children }: QueueIt
         disabled={!onPlay}
         aria-label={onPlay ? `Play ${song.title}` : song.title}
       >
-        <ArtworkThumb src={song.artworkDataUrl} size={36} />
+        <ArtworkThumb src={song.artworkUrl} size={36} />
 
         <span className="queue-item__text">
           <span className={`queue-item__title${isCurrent ? ' is-current' : ''}`}>{song.title}</span>

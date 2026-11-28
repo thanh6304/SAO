@@ -73,8 +73,13 @@ export type ArtworkLookupResult =
 // - not-found: đã tìm / người dùng từ chối — không tự tìm lại
 export type ArtworkStatus = 'done' | 'pending' | 'not-found'
 
-// Một bài trong thư viện, do main process quản lý
-export interface LibrarySong extends SongMetadata {
+// Một bài trong thư viện, do main process quản lý.
+// Ảnh bìa là URL (sao-artwork://… trỏ vào cache trên đĩa), KHÔNG phải base64 — với vài nghìn bài,
+// base64 làm dữ liệu gửi sang giao diện lên tới hàng trăm MB (đã đo: 193 MB / 5.000 bài).
+export interface LibrarySong extends Omit<SongMetadata, 'artworkDataUrl'> {
+  // sao-artwork://art/<sha1>.<ext>, hoặc data: ngay sau khi người dùng vừa chọn ảnh online
+  artworkUrl: string | null
+
   artworkStatus: ArtworkStatus
 
   // File còn tồn tại trên ổ đĩa hay không (ổ ngoài bị rút, file bị xoá...)

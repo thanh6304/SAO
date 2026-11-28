@@ -32,10 +32,10 @@ export function useSystemMediaControls(player: Player): void {
         title: song.title,
         artist: song.artist === 'Unknown' ? '' : song.artist,
         album: song.album === 'Unknown' ? '' : song.album,
-        artwork: song.artworkDataUrl ? [{ src: song.artworkDataUrl }] : []
+        artwork: song.artworkUrl ? [{ src: song.artworkUrl }] : []
       })
       : null
-  }, [song?.title, song?.artist, song?.album, song?.artworkDataUrl, song])
+  }, [song?.title, song?.artist, song?.album, song?.artworkUrl, song])
 
   useEffect(() => {
     if (!('mediaSession' in navigator)) return

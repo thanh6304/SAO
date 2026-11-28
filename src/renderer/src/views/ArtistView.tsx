@@ -52,7 +52,7 @@ function ArtistView({ artist, player, handlers, onBack, onOpenAlbum }: ArtistVie
         onBack={onBack}
         artwork={
           <span className="artist-hero-art">
-            {artist.artworkDataUrl ? <img src={artist.artworkDataUrl} alt="" /> : <ArtistIcon size={72} />}
+            {artist.artworkUrl ? <img src={artist.artworkUrl} alt="" /> : <ArtistIcon size={72} />}
           </span>
         }
         subtitle={`${pluralize(artist.albums.length, 'album')} · ${pluralize(artist.songs.length, 'song')} · ${formatTotalDuration(totalDuration(artist.songs))}`}
