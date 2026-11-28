@@ -14,6 +14,7 @@ import ToastStack from './components/ToastStack'
 import { useCollections } from './hooks/useCollections'
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 import { useLibrary } from './hooks/useLibrary'
+import { useOpenedFiles } from './hooks/useOpenedFiles'
 import { usePersistentState } from './hooks/usePersistentState'
 import { usePlayer } from './hooks/usePlayer'
 import { useSettings } from './hooks/useSettings'
@@ -198,6 +199,22 @@ function App({ initialSettings }: AppProps): React.JSX.Element {
   const toggleLikeCurrent = useCallback((): void => {
     if (currentPath) void toggleLiked(currentPath)
   }, [currentPath, toggleLiked])
+
+  useOpenedFiles(library, player)
+
+  // Bài đổi đường dẫn (file bị dời / đổi tên) → hàng đợi, playlist, lượt nghe đổi theo
+  const { onRelocated } = library
+  const { remapSongs } = player
+  const { reload: reloadCollections } = collections
+
+  useEffect(
+    () =>
+      onRelocated((moves) => {
+        remapSongs(moves)
+        reloadCollections()
+      }),
+    [onRelocated, remapSongs, reloadCollections]
+  )
 
   useSystemMediaControls(player)
   useKeyboardShortcuts(player, { toggleQueue, focusSearch, toggleLikeCurrent })
@@ -436,6 +453,9 @@ function App({ initialSettings }: AppProps): React.JSX.Element {
         }]
         : []),
       { label: t.menu.changeArtwork, onSelect: () => void library.chooseCustomArtwork([song.filePath]) },
+      ...(song.available
+        ? []
+        : [{ label: t.menu.locateFile, onSelect: () => void library.locateSong(song.filePath) }]),
       {
         label: t.menu.goToAlbum,
         onSelect: () => openView({ name: 'album', key: albumKey(song) }),
@@ -512,7 +532,15 @@ function App({ initialSettings }: AppProps): React.JSX.Element {
         )
 
       case 'settings':
-        return <SettingsView settings={settings} />
+        return (
+          <SettingsView
+            settings={settings}
+            songCount={library.songs.length}
+            onAddFolder={library.addWatchedFolder}
+            onRescan={library.syncFolders}
+            notify={notify}
+          />
+        )
 
       case 'artist':
         return (

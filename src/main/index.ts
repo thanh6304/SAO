@@ -39,6 +39,7 @@ import { lookupArtwork } from './services/artworkLookupService'
 
 import {
   loadPlaybackState,
+  remapPlaybackState,
   parsePlaybackSnapshot,
   resumePlaybackStateWrites,
   savePlaybackState,
@@ -51,7 +52,29 @@ import { getSettings, initSettings, updateSettings } from './services/settingsSe
 
 import { messagesFor, resolveLanguage, type Messages } from '../shared/i18n'
 
-import type { CustomArtworkResult, SettingsInfo } from '../shared/types'
+import type {
+  CustomArtworkResult,
+  LibraryChanges,
+  LocateResult,
+  OpenedFiles,
+  SettingsInfo,
+  WatchedFolder
+} from '../shared/types'
+
+import {
+  addWatchedFolders,
+  getWatchedFolders,
+  ignorePaths,
+  initFolders,
+  isIgnored,
+  removeWatchedFolder,
+  unignorePaths
+} from './services/foldersService'
+
+import { createFolderWatcher } from './services/folderWatcher'
+import { syncLibrary } from './services/librarySyncService'
+import { extractAudioArgs } from './services/openFilesService'
+import { suggestRelocations, type PathMove } from './services/pathUtils'
 
 import type { ArtworkLookupResult, M3uImportResult, PlayerCommand } from '../shared/types'
 
@@ -65,18 +88,28 @@ import {
   getPlaylistsState,
   initPlaylists,
   movePlaylistSong,
+  remapSongsInPlaylists,
   removeSongFromPlaylist,
   renamePlaylist,
   setLiked,
   setLikedMany
 } from './services/playlistService'
 
-import { clearRecent, forgetSongsInStats, getStats, initStats, recordPlay } from './services/statsService'
+import {
+  clearRecent,
+  forgetSongsInStats,
+  getStats,
+  initStats,
+  recordPlay,
+  remapSongsInStats
+} from './services/statsService'
 
 import { buildM3u, MAX_M3U_BYTES, parseM3u } from './services/m3uService'
 
 import {
   addSongs,
+  findSongPath,
+  relocateSongs,
   getLibrarySongs,
   getStoredFilePaths,
   getStoredSongs,
@@ -138,6 +171,49 @@ const APP_USER_MODEL_ID = 'com.sao.musicplayer'
 // và bản cài đặt ("SAO Music Player") sẽ ở hai nơi khác nhau → cài app xong thư viện trống trơn.
 // Test / đo hiệu năng chỉ định thư mục tạm qua SAO_USER_DATA_DIR — KHÔNG BAO GIỜ ghi vào dữ liệu thật.
 app.setPath('userData', process.env.SAO_USER_DATA_DIR || join(app.getPath('appData'), 'music-app'))
+
+// Chỉ chạy MỘT bản app: double-click thêm file nhạc → file được chuyển cho bản đang chạy.
+// Khoá gắn với userData, nên phải xin SAU setPath (test dùng thư mục riêng → không đụng app thật).
+const isPrimaryInstance = app.requestSingleInstanceLock()
+
+if (!isPrimaryInstance) {
+  app.quit()
+}
+
+// File được mở bằng app nhưng giao diện chưa lấy
+let pendingOpenFiles: string[] = extractAudioArgs(process.argv, process.cwd())
+let openSignalTimer: NodeJS.Timeout | undefined
+
+// Explorer mở nhiều file = nhiều tiến trình liên tiếp → gom lại rồi mới báo giao diện một lần
+const OPEN_SIGNAL_DELAY_MS = 300
+
+app.on('second-instance', (_, argv, workingDirectory) => {
+  pendingOpenFiles.push(...extractAudioArgs(argv, workingDirectory))
+
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore()
+
+    mainWindow.focus()
+  }
+
+  clearTimeout(openSignalTimer)
+  openSignalTimer = setTimeout(() => mainWindow?.webContents.send('files:opened'), OPEN_SIGNAL_DELAY_MS)
+})
+
+// Các thao tác ghi thư viện (import, đồng bộ, xoá, tìm lại) chạy NỐI TIẾP: hai lượt cùng lúc
+// có thể thêm một file hai lần hoặc đổi đường dẫn của bài vừa bị xoá.
+let libraryQueue: Promise<unknown> = Promise.resolve()
+
+function withLibraryLock<T>(task: () => Promise<T>): Promise<T> {
+  const result = libraryQueue.then(task)
+
+  libraryQueue = result.catch(() => undefined)
+
+  return result
+}
+
+// Bài đang được coi là mất file
+const missingFiles = new Set<string>()
 
 async function getAuthorizedAudioPath(filePath: string): Promise<string> {
   if (typeof filePath !== 'string' || !filePath.trim()) {
@@ -210,6 +286,9 @@ async function checkLibraryFiles(): Promise<Map<string, FileStamp>> {
 
   lastFileCheck = { at: Date.now(), files }
 
+  missingFiles.clear()
+  getStoredFilePaths().filter((filePath) => !files.has(filePath)).forEach((filePath) => missingFiles.add(filePath))
+
   return files
 }
 
@@ -243,7 +322,7 @@ function createProgressReporter(sender: WebContents): (progress: ImportProgress,
 // mọi file nhạc tìm thấy bên trong sẽ được cấp quyền phát.
 async function importPaths(selectedPaths: string[], sender: WebContents): Promise<ImportResult> {
   try {
-    return await runImport(selectedPaths, sender)
+    return await withLibraryLock(() => runImport(selectedPaths, sender))
   } finally {
     // Báo "xong" ở MỌI đường import (nút, kéo thả, M3U...) kể cả khi lỗi —
     // nếu để từng nơi gọi tự xoá thanh tiến độ, sẽ có nơi quên (đã xảy ra với M3U)
@@ -270,18 +349,25 @@ async function runImport(selectedPaths: string[], sender: WebContents): Promise<
   const newPaths: string[] = []
   const seen = new Set<string>()
 
+  const chosen: string[] = []
+
   for (const filePath of found.files) {
     const authorizedPath = await authorizeAudioFile(filePath)
 
+    if (authorizedPath) chosen.push(authorizedPath)
+
     if (!authorizedPath) {
       result.failed.push(basename(filePath))
-    } else if (hasSong(authorizedPath)) {
+    } else if (findSongPath(authorizedPath)) {
       result.skipped++
     } else if (!seen.has(authorizedPath)) {
       seen.add(authorizedPath)
       newPaths.push(authorizedPath)
     }
   }
+
+  // Người dùng tự import → bài từng bị xoá khỏi thư mục theo dõi được theo dõi lại
+  await unignorePaths(chosen)
 
   // 3. Đọc metadata — một file hỏng không làm hỏng cả lượt import
   report({ phase: 'reading', done: 0, total: newPaths.length }, true)
@@ -309,6 +395,86 @@ async function runImport(selectedPaths: string[], sender: WebContents): Promise<
   result.added = await toLibrarySongs(added, () => true)
 
   return result
+}
+
+// ========================================
+// LIBRARY CHANGES — thư mục theo dõi + tìm lại file
+// ========================================
+
+const emptyChanges = (): LibraryChanges => ({ added: [], updated: [], relocated: [], missing: [], restored: [] })
+
+const hasChanges = (changes: LibraryChanges): boolean =>
+  Object.values(changes).some((list: unknown[]) => list.length > 0)
+
+// Bài đổi đường dẫn: mọi nơi nhắc tới đường dẫn cũ phải đổi theo
+async function applyMoves(moves: PathMove[]): Promise<LibraryChanges['relocated']> {
+  if (moves.length === 0) return []
+
+  const map = new Map(moves.map((move) => [move.from, move.to]))
+
+  await remapSongsInPlaylists(map)
+  await remapSongsInStats(map)
+  await remapPlaybackState(map)
+
+  for (const { from, to } of moves) {
+    authorizedAudioFiles.delete(from)
+    missingFiles.delete(from)
+
+    // Bài đang phát bị dời: token đang dùng trỏ sang chỗ mới → phát tiếp được
+    for (const [token, sourcePath] of audioSources) {
+      if (sourcePath === from) audioSources.set(token, to)
+    }
+  }
+
+  const songs = await toLibrarySongs([...getStoredSongs(moves.map((move) => move.to))], () => true)
+  const byPath = new Map(songs.map((song) => [song.filePath, song]))
+
+  return moves.flatMap(({ from, to }) => {
+    const song = byPath.get(to)
+
+    return song ? [{ from, song }] : []
+  })
+}
+
+function syncWatchedFolders(): Promise<LibraryChanges> {
+  return withLibraryLock(async () => {
+    const folders = getWatchedFolders()
+
+    if (folders.length === 0) return emptyChanges()
+
+    const outcome = await syncLibrary({
+      folders,
+      isIgnored,
+      missing: missingFiles,
+      authorize: authorizeAudioFile
+    })
+
+    const available = (filePath: string): boolean => !missingFiles.has(filePath)
+
+    return {
+      added: await toLibrarySongs(outcome.added, available),
+      updated: await toLibrarySongs(outcome.updated, available),
+      relocated: await applyMoves(outcome.moves),
+      missing: outcome.missing,
+      restored: outcome.restored
+    }
+  })
+}
+
+// Thay đổi trong thư mục theo dõi → đồng bộ rồi đẩy cho giao diện
+const folderWatcher = createFolderWatcher(() => {
+  syncWatchedFolders()
+    .then((changes) => {
+      if (hasChanges(changes)) mainWindow?.webContents.send('library:changed', changes)
+    })
+    .catch((error) => console.error('Cannot sync watched folders:', error))
+})
+
+async function listWatchedFolders(): Promise<WatchedFolder[]> {
+  return Promise.all(getWatchedFolders().map(async (path) => ({
+    path,
+    available: await fs.stat(path).then((stats) => stats.isDirectory(), () => false)
+  })))
 }
 
 // Renderer chỉ được thao tác trên bài đã có trong thư viện
@@ -415,6 +581,9 @@ function createWindow(): void {
 
 app.whenReady().then(async () => {
 
+  // Bản thứ hai đang thoát: không đọc / ghi gì vào thư mục dữ liệu
+  if (!isPrimaryInstance) return
+
   electronApp.setAppUserModelId(APP_USER_MODEL_ID)
 
   // Đọc thư viện đã lưu trước khi mở cửa sổ.
@@ -423,6 +592,7 @@ app.whenReady().then(async () => {
   await initLibrary()
   await initPlaylists(hasSong)
   await initStats(hasSong)
+  await initFolders()
 
   // Ảnh bìa: chỉ phục vụ file <sha1>.<ext> trong thư mục cache.
   // Tên file là hash nội dung → ảnh không bao giờ đổi dưới cùng một URL → cache vĩnh viễn.
@@ -651,7 +821,11 @@ app.whenReady().then(async () => {
       throw new Error('Invalid file list')
     }
 
-    const removed = await removeSongs(filePaths)
+    const removed = await withLibraryLock(() => removeSongs(filePaths as string[]))
+
+    // Bài trong thư mục theo dõi: nhớ là đã xoá, nếu không lần quét sau lại tự thêm
+    await ignorePaths(removed)
+    removed.forEach((filePath) => missingFiles.delete(filePath))
 
     // Thu hồi quyền phát và token đang trỏ tới các file đã xoá
     for (const filePath of removed) {
@@ -875,7 +1049,9 @@ app.whenReady().then(async () => {
     for (const filePath of audioPaths) {
       const realPath = await fs.realpath(filePath).catch(() => null)
 
-      if (realPath && hasSong(realPath)) songs.push(realPath)
+      const songPath = realPath && findSongPath(realPath)
+
+      if (songPath) songs.push(songPath)
     }
 
     const missing = paths.length - songs.length + skipped
@@ -886,6 +1062,130 @@ app.whenReady().then(async () => {
       : null
 
     return { playlist, import: importResult, missing }
+  })
+
+
+  // ========================================
+  // IPC: WATCHED FOLDERS, MISSING FILES, OPENED FILES
+  // ========================================
+
+  // Quét lại thư mục theo dõi (lúc mở app và nút "Quét lại") — đồng thời lập lại việc theo dõi
+  ipcMain.handle('library:sync', async (): Promise<LibraryChanges> => {
+    folderWatcher.watch(getWatchedFolders())
+
+    return syncWatchedFolders()
+  })
+
+  // Tìm lại một file bị mất: người dùng chỉ chỗ mới. Các bài mất khác dời cùng thư mục được tìm luôn.
+  ipcMain.handle('library:locate', async (event, filePath: unknown): Promise<LocateResult> => {
+
+    const from = assertLibraryPath(filePath)
+    const window = BrowserWindow.fromWebContents(event.sender)
+    const options: Electron.OpenDialogOptions = {
+      title: systemText().locateFile,
+      properties: ['openFile'],
+      filters: [
+        {
+          name: systemText().audioFiles,
+          extensions: [...SUPPORTED_AUDIO_EXTENSIONS].map((extension) => extension.slice(1))
+        }
+      ]
+    }
+
+    const result = window
+      ? await dialog.showOpenDialog(window, options)
+      : await dialog.showOpenDialog(options)
+
+    if (result.canceled || result.filePaths.length === 0) return { status: 'cancelled' }
+
+    const to = await authorizeAudioFile(result.filePaths[0])
+
+    // File phải đọc được như file nhạc — không gắn một bài vào file hỏng
+    const readable = to !== null && await scanSong(to).then(() => true, () => false)
+
+    if (!to || !readable) return { status: 'invalid' }
+
+    return withLibraryLock(async (): Promise<LocateResult> => {
+
+      // 1. File người dùng chỉ + các bài mất khác có file ở vị trí tương ứng
+      const moves: PathMove[] = [{ from, to }]
+      const others = getStoredFilePaths().filter((item) => item !== from && missingFiles.has(item))
+
+      for (const candidate of suggestRelocations(from, to, others)) {
+        const authorized = await authorizeAudioFile(candidate.to)
+
+        if (authorized) moves.push({ from: candidate.from, to: authorized })
+      }
+
+      // 2. Đổi đường dẫn rồi đọc lại tag ở chỗ mới
+      const applied = await relocateSongs(moves)
+      const targets = applied.map((move) => move.to)
+      const rescanned = await mapWithConcurrency(targets, scanSong)
+
+      await updateScannedSongs(rescanned.flatMap((item) => (item.status === 'fulfilled' ? [item.value] : [])))
+      await unignorePaths(targets)
+
+      return { status: 'done', changes: { ...emptyChanges(), relocated: await applyMoves(applied) } }
+    })
+  })
+
+  ipcMain.handle('folders:get', () => listWatchedFolders())
+
+  // Thêm thư mục theo dõi: CHỈ qua hộp thoại. Nội dung được import ngay (có tiến độ + thông báo)
+  ipcMain.handle('folders:add', async (event): Promise<ImportResult> => {
+
+    const result = await dialog.showOpenDialog({
+      title: systemText().selectMusicFolders,
+      properties: ['openDirectory', 'multiSelections']
+    })
+
+    if (result.canceled) return emptyImportResult()
+
+    const folders: string[] = []
+
+    for (const folder of result.filePaths) {
+      const realPath = await fs.realpath(folder).catch(() => null)
+
+      if (realPath && (await fs.stat(realPath)).isDirectory()) folders.push(realPath)
+    }
+
+    await addWatchedFolders(folders)
+
+    const imported = await importPaths(folders, event.sender)
+
+    folderWatcher.watch(getWatchedFolders())
+
+    return imported
+  })
+
+  ipcMain.handle('folders:remove', async (_, folder: unknown) => {
+
+    await removeWatchedFolder(folder)
+    folderWatcher.watch(getWatchedFolders())
+
+    return listWatchedFolders()
+  })
+
+  // Giao diện lấy các file được mở bằng app (double-click). Đường dẫn đến từ dòng lệnh do hệ điều hành
+  // truyền — là lựa chọn của người dùng, nên được import và cấp quyền như khi chọn qua hộp thoại.
+  ipcMain.handle('files:take-opened', async (event): Promise<OpenedFiles> => {
+
+    const opened = pendingOpenFiles
+    pendingOpenFiles = []
+
+    if (opened.length === 0) return { result: emptyImportResult(), paths: [] }
+
+    const result = await importPaths(opened, event.sender)
+    const paths: string[] = []
+
+    for (const filePath of opened) {
+      const realPath = await fs.realpath(filePath).catch(() => null)
+      const songPath = realPath && findSongPath(realPath)
+
+      if (songPath && !paths.includes(songPath)) paths.push(songPath)
+    }
+
+    return { result, paths }
   })
 
 
@@ -1005,6 +1305,8 @@ app.whenReady().then(async () => {
 // ========================================
 
 app.on('window-all-closed', () => {
+
+  folderWatcher.close()
 
   if (process.platform !== 'darwin') {
     app.quit()

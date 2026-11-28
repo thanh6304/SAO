@@ -36,6 +36,10 @@ export interface Collections {
 
   // Bài bị xoá khỏi thư viện → main đã dọn, cập nhật bản sao ở đây
   forgetSongs: (filePaths: string[]) => void
+
+  // Đọc lại từ main (đường dẫn bài vừa đổi)
+  reload: () => void
+// Đọc lại từ main (đường dẫn bài vừa đổi)  reload: () => void
 }
 
 const EMPTY_STATS: ListeningStats = { recent: [], playCounts: {} }
@@ -95,6 +99,17 @@ export function useCollections(notify: Notify): Collections {
 
   const replacePlaylist = useCallback((updated: Playlist): void => {
     setPlaylists((current) => current.map((item) => (item.id === updated.id ? updated : item)))
+  }, [])
+
+  // Main vừa đổi đường dẫn bài trong playlist / lượt nghe → đọc lại
+  const reload = useCallback((): void => {
+    Promise.all([window.api.playlists.get(), window.api.stats.get()])
+      .then(([state, listening]) => {
+        setPlaylists(state.playlists)
+        setLikedOrder(state.liked)
+        setStats(listening)
+      })
+      .catch((error) => console.error('Cannot reload playlists:', error))
   }, [])
 
   // ========================================
@@ -331,6 +346,7 @@ export function useCollections(notify: Notify): Collections {
     setLikedMany,
     recordPlay,
     clearRecent,
-    forgetSongs
+    forgetSongs,
+    reload
   }
 }

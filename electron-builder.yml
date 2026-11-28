@@ -16,6 +16,33 @@ files:
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json,tsconfig.test.json}'
 asarUnpack:
   - resources/**
+# Đăng ký mở file nhạc (double-click / "Open with"). Trùng danh sách SUPPORTED_AUDIO_EXTENSIONS.
+# `name` là ProgID dùng chung trong registry; installer sao lưu liên kết cũ và trả lại khi gỡ.
+fileAssociations:
+  - ext: mp3
+    name: SAO.AudioFile
+    description: Audio file
+    role: Viewer
+  - ext: flac
+    name: SAO.AudioFile
+    description: Audio file
+    role: Viewer
+  - ext: wav
+    name: SAO.AudioFile
+    description: Audio file
+    role: Viewer
+  - ext: m4a
+    name: SAO.AudioFile
+    description: Audio file
+    role: Viewer
+  - ext: aac
+    name: SAO.AudioFile
+    description: Audio file
+    role: Viewer
+  - ext: ogg
+    name: SAO.AudioFile
+    description: Audio file
+    role: Viewer
 win:
   executableName: SAO Music Player
   icon: build/icon.ico

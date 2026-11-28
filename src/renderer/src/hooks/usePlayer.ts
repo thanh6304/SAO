@@ -77,6 +77,12 @@ export interface Player {
 
   // Bài sắp bị xoá khỏi thư viện → dọn khỏi hàng đợi, dừng nếu đang phát
   forgetSongs: (filePaths: string[]) => void
+
+  // Bài đổi đường dẫn → hàng đợi trỏ theo
+  remapSongs: (moves: ReadonlyMap<string, string>) => void
+
+  // Đã khôi phục xong trạng thái phát lần trước (từ lúc này phát bài mới sẽ không bị ghi đè)
+  ready: boolean
 }
 
 // ========================================
@@ -94,6 +100,8 @@ export function usePlayer(
 ): Player {
 
   const [queue, setQueueState] = useState<Q.QueueState>(Q.initialQueueState)
+
+  const [ready, setReady] = useState(false)
 
   const status = useAudioValue((state) => state.status)
   const error = useAudioValue((state) => state.error)
@@ -215,6 +223,9 @@ export function usePlayer(
       } else if (currentStatus === 'idle' && queueRef.current.current) {
         // Đã dừng hẳn (vd. sau khi xoá bài) nhưng còn bài trong state → phát lại
         await startPlayback(queueRef.current.current)
+      } else if (currentStatus === 'idle') {
+        // Chưa nạp bài nào (Space / phím media lúc mới mở app) → không có gì để phát
+        return
       } else if (currentStatus === 'ended') {
         audioService.seek(0)
         await audioService.resume()
@@ -435,6 +446,17 @@ export function usePlayer(
     [getLibrary, setQueue]
   )
 
+  const remapSongs = useCallback(
+    (moves: ReadonlyMap<string, string>): void => {
+      const session = listenRef.current
+
+      if (session.filePath) session.filePath = moves.get(session.filePath) ?? session.filePath
+
+      setQueue(Q.remapPaths(queueRef.current, moves))
+    },
+    [setQueue]
+  )
+
   // ========================================
   // 7. PERSISTENCE
   // ========================================
@@ -520,6 +542,9 @@ export function usePlayer(
       .catch((loadError) => {
         console.error('Cannot load playback state:', loadError)
         restoredRef.current = true
+      })
+      .finally(() => {
+        if (!cancelled) setReady(true)
       })
 
     return () => {
@@ -648,6 +673,8 @@ export function usePlayer(
     queueClear,
     playFromQueue,
     playFromUpcoming,
-    forgetSongs
+    forgetSongs,
+    remapSongs,
+    ready
   }
 }

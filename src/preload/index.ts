@@ -4,6 +4,10 @@ import type {
   AddToPlaylistResult,
   AppSettings,
   CustomArtworkResult,
+  LibraryChanges,
+  LocateResult,
+  OpenedFiles,
+  WatchedFolder,
   SettingsInfo,
   ArtworkLookupResult,
   ListeningStats,
@@ -74,7 +78,25 @@ const api = {
 
     // Main tự mở hộp thoại chọn ảnh — trang không gửi đường dẫn ảnh
     chooseArtwork: (filePaths: string[]): Promise<CustomArtworkResult> =>
-      ipcRenderer.invoke('library:choose-artwork', filePaths)
+      ipcRenderer.invoke('library:choose-artwork', filePaths),
+
+    // Quét lại thư mục theo dõi
+    sync: (): Promise<LibraryChanges> =>
+      ipcRenderer.invoke('library:sync'),
+
+    // Main tự mở hộp thoại chọn file mới
+    locate: (filePath: string): Promise<LocateResult> =>
+      ipcRenderer.invoke('library:locate', filePath),
+
+    onChanged: (listener: (changes: LibraryChanges) => void): (() => void) => {
+      const handler = (_: Electron.IpcRendererEvent, changes: LibraryChanges): void => listener(changes)
+
+      ipcRenderer.on('library:changed', handler)
+
+      return () => {
+        ipcRenderer.removeListener('library:changed', handler)
+      }
+    }
   },
 
   music: {
@@ -129,6 +151,34 @@ const api = {
 
     clearRecent: (): Promise<ListeningStats> =>
       ipcRenderer.invoke('stats:clear-recent')
+  },
+
+  folders: {
+    get: (): Promise<WatchedFolder[]> =>
+      ipcRenderer.invoke('folders:get'),
+
+    // Main tự mở hộp thoại chọn thư mục — trang không gửi đường dẫn thư mục mới
+    add: (): Promise<ImportResult> =>
+      ipcRenderer.invoke('folders:add'),
+
+    remove: (folder: string): Promise<WatchedFolder[]> =>
+      ipcRenderer.invoke('folders:remove', folder)
+  },
+
+  // File được mở bằng app (double-click trong File Explorer)
+  files: {
+    takeOpened: (): Promise<OpenedFiles> =>
+      ipcRenderer.invoke('files:take-opened'),
+
+    onOpened: (listener: () => void): (() => void) => {
+      const handler = (): void => listener()
+
+      ipcRenderer.on('files:opened', handler)
+
+      return () => {
+        ipcRenderer.removeListener('files:opened', handler)
+      }
+    }
   },
 
   settings: {

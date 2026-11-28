@@ -131,6 +131,26 @@ export function savePlaybackState(snapshot: PlaybackSnapshot): Promise<void> {
   return write
 }
 
+// Bài đổi đường dẫn → trạng thái phát đã lưu trỏ theo, để lần khôi phục sau không mất hàng đợi.
+// (Renderer đang chạy cũng tự đổi trong state của nó rồi lưu lại.)
+export async function remapPlaybackState(moves: Map<string, string>): Promise<void> {
+  const snapshot = await loadPlaybackState()
+
+  if (!snapshot) return
+
+  const one = (filePath: string | null): string | null => (filePath ? moves.get(filePath) ?? filePath : null)
+  const many = (list: string[]): string[] => list.map((filePath) => moves.get(filePath) ?? filePath)
+
+  await savePlaybackState({
+    ...snapshot,
+    current: one(snapshot.current),
+    anchor: one(snapshot.anchor),
+    upNext: many(snapshot.upNext),
+    shuffledOrder: snapshot.shuffledOrder && many(snapshot.shuffledOrder),
+    context: snapshot.context && many(snapshot.context)
+  })
+}
+
 // Gọi khi tạo cửa sổ mới (macOS: đóng cửa sổ không thoát app, mở lại thì phải lưu tiếp được)
 export function resumePlaybackStateWrites(): void {
   finalStateWritten = false

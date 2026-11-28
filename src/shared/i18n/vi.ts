@@ -131,6 +131,7 @@ export const vi: Messages = {
     goToAlbum: 'Đến album',
     goToArtist: 'Đến nghệ sĩ',
     removeFromLibrary: 'Xoá khỏi thư viện',
+    locateFile: 'Tìm lại file…',
     playSongs: (n) => `Phát ${n} bài`,
     changeArtworkMany: (n) => `Đổi ảnh bìa cho ${n} bài…`,
     removeSongsFromLibrary: (n) => `Xoá ${n} bài khỏi thư viện…`
@@ -314,7 +315,10 @@ export const vi: Messages = {
     likedMany: (n) => `Đã thêm ${n} bài vào Bài hát đã thích.`,
     unlikedMany: (n) => `Đã bỏ ${n} bài khỏi Bài hát đã thích.`,
     historyClearFailed: 'Không xoá được lịch sử.',
-    settingsSaveFailed: 'Không lưu được cài đặt.'
+    settingsSaveFailed: 'Không lưu được cài đặt.',
+    located: (n) => (n === 1 ? 'Đã tìm lại file.' : `Đã tìm lại ${n} file.`),
+    locateInvalid: 'Không dùng được file này. Hãy chọn một file nhạc phát được.',
+    folderRemoveFailed: 'Không bỏ được thư mục.'
   },
 
   audioError: {
@@ -356,6 +360,14 @@ export const vi: Messages = {
     shortcutsSection: 'Phím tắt',
     shortcutKeys: 'Phím',
     shortcutAction: 'Chức năng',
+    foldersSection: 'Thư mục nhạc theo dõi',
+    foldersHint: 'Bài mới trong các thư mục này tự được thêm; file đổi tên hoặc di chuyển vẫn được nhận ra. Bài bị mất file chỉ được đánh dấu, không bị xoá.',
+    foldersEmpty: 'Chưa theo dõi thư mục nào.',
+    addFolder: 'Thêm thư mục…',
+    rescan: 'Quét lại',
+    stopWatching: 'Ngừng theo dõi',
+    stopWatchingFolder: (path) => `Ngừng theo dõi ${path}`,
+    folderUnavailable: 'Hiện không truy cập được',
     dataSection: 'Dữ liệu của bạn',
     dataHint: 'Thư viện, playlist, ảnh bìa và lịch sử nghe được lưu ở đây. Gỡ cài đặt app vẫn giữ lại.',
     openDataFolder: 'Mở thư mục dữ liệu',
@@ -371,6 +383,7 @@ export const vi: Messages = {
     importPlaylist: 'Nhập playlist',
     m3uPlaylist: 'Playlist M3U',
     chooseArtwork: 'Chọn ảnh bìa',
+    locateFile: 'Tìm lại file bị mất',
     images: 'Ảnh',
     previous: 'Bài trước',
     play: 'Phát',

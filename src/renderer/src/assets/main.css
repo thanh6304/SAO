@@ -1991,3 +1991,20 @@ ul {
   font-size: 12px;
   white-space: nowrap;
 }
+
+/* Thư mục nhạc theo dõi */
+.folder-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+}
+
+.folder-list .settings__path {
+  flex: 1;
+}
+
+.folder-list__state {
+  font-size: 12px;
+  white-space: nowrap;
+}

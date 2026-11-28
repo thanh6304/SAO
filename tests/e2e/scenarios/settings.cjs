@@ -34,7 +34,7 @@ run(async (t) => {
   t.ok(await t.heading() === 'Cài đặt', 'tiêu đề trang đổi ngay sang tiếng Việt')
   const sidebar = await t.sidebar()
   t.ok(sidebar.some((s) => s.startsWith('Bài hát')) && sidebar.some((s) => s.startsWith('Nghệ sĩ')), `thanh bên tiếng Việt: ${sidebar.join(' / ')}`)
-  t.ok(await t.js("document.documentElement.lang") === 'vi', '<html lang="vi">')
+  t.ok(await t.js('document.documentElement.lang') === 'vi', '<html lang="vi">')
   t.ok(await t.exists('[aria-label="Bài tiếp theo"]'), 'nhãn nút trình phát tiếng Việt')
   t.ok(JSON.parse(fs.readFileSync(settingsFile, 'utf8')).language === 'vi', 'settings.json lưu language = vi')
   await t.shot('settings-vi.png')

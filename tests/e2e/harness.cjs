@@ -13,6 +13,7 @@
 const { app, dialog } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
+const { spawn } = require('node:child_process')
 
 const TMP = process.env.E2E_TMP
 const APP_MAIN = process.env.E2E_APP_MAIN
@@ -24,7 +25,8 @@ if (!TMP || !APP_MAIN) {
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-function run(scenario) {
+// options.startupFiles(fixtures): đường dẫn truyền như khi double-click file lúc app chưa mở
+function run(scenario, options = {}) {
   const fixtures = JSON.parse(fs.readFileSync(path.join(TMP, 'fixtures.json'), 'utf8'))
 
   // Main đọc biến này để đặt thư mục dữ liệu → test KHÔNG đụng thư viện thật
@@ -54,7 +56,23 @@ function run(scenario) {
   })
   dialog.showSaveDialog = async () => ({ canceled: false, filePath: savePath })
 
+  if (options.startupFiles) process.argv.push(...options.startupFiles(fixtures))
+
   require(APP_MAIN)
+
+  // Mở file bằng một TIẾN TRÌNH THỨ HAI thật (như Explorer). Nó không giành được khoá → tự thoát.
+  const openWithSecondInstance = (filePath) => new Promise((resolve) => {
+    const child = spawn(process.execPath, [APP_MAIN, filePath], { env: process.env, stdio: 'ignore' })
+    const timer = setTimeout(() => {
+      child.kill()
+      resolve('timeout')
+    }, 15_000)
+
+    child.on('exit', (code) => {
+      clearTimeout(timer)
+      resolve(code)
+    })
+  })
 
   let fails = 0
   let passes = 0
@@ -79,6 +97,7 @@ function run(scenario) {
 
     const t = {
       fixtures,
+      openWithSecondInstance,
       tmp: TMP,
       win,
       wc,

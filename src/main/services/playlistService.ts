@@ -283,6 +283,20 @@ export async function setLikedMany(filePaths: string[], liked: boolean): Promise
 // 5. LIBRARY CHANGES
 // ========================================
 
+// Bài đổi đường dẫn → playlist và Yêu thích trỏ theo (gộp nếu đích đã có sẵn trong danh sách)
+export async function remapSongsInPlaylists(moves: Map<string, string>): Promise<void> {
+  const remap = (songs: string[]): string[] => [...new Set(songs.map((filePath) => moves.get(filePath) ?? filePath))]
+  const next: PlaylistsState = {
+    playlists: state.playlists.map((playlist) => ({ ...playlist, songs: remap(playlist.songs) })),
+    liked: remap(state.liked)
+  }
+
+  if (JSON.stringify(next) === JSON.stringify(state)) return
+
+  state = next
+  await persist()
+}
+
 // Bài bị xoá khỏi thư viện → bỏ khỏi mọi playlist và Yêu thích
 export async function forgetSongsInPlaylists(filePaths: string[]): Promise<void> {
   const removed = new Set(filePaths)

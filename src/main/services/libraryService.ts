@@ -2,7 +2,7 @@
 import { app } from 'electron'
 import { createHash } from 'node:crypto'
 import { promises as fs } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 import type {
   ArtworkSource,
@@ -10,6 +10,7 @@ import type {
   LibrarySong,
   SongMetadata
 } from '../../shared/types'
+import { pathKey, type PathMove } from './pathUtils'
 
 // ========================================
 // 1. STORAGE LAYOUT
@@ -412,6 +413,75 @@ export function hasSong(filePath: string): boolean {
 }
 
 // Dấu vết file lúc đọc metadata lần trước (null = chưa có)
+export function getAllStored(): readonly StoredSong[] {
+  return songs
+}
+
+// Khoá so sánh → đường dẫn đang lưu. Dựng lại khi mảng songs được thay
+let pathIndex: { source: StoredSong[]; map: Map<string, string> } | null = null
+
+// Bài đã có trong thư viện, KHÔNG phân biệt hoa / thường trên Windows
+export function findSongPath(filePath: string): string | null {
+  if (pathIndex?.source !== songs) {
+    pathIndex = { source: songs, map: new Map(songs.map((song) => [pathKey(song.filePath), song.filePath])) }
+  }
+
+  return pathIndex.map.get(pathKey(filePath)) ?? null
+}
+
+// Đổi đường dẫn của bài (file bị dời / đổi tên). Giữ nguyên ảnh bìa, ngày thêm.
+// Đích đã là một bài khác trong thư viện → gộp: bỏ bản ghi cũ, giữ bản ở đích.
+// Trả về các lần đổi thực sự đã làm. `to` PHẢI là đường dẫn main tự xác minh.
+export async function relocateSongs(moves: PathMove[]): Promise<PathMove[]> {
+  const applied: PathMove[] = []
+  const replacedArtwork: string[] = []
+
+  // Tra cứu bằng Map: dời cả thư mục vài nghìn bài không được thành vòng lặp lồng nhau
+  const byPath = new Map(songs.map((song) => [song.filePath, song]))
+  const byKey = new Map(songs.map((song) => [pathKey(song.filePath), song]))
+  const dropped = new Set<StoredSong>()
+
+  for (const { from, to } of moves) {
+    const source = byPath.get(from)
+
+    if (!source || from === to) continue
+
+    const found = byKey.get(pathKey(to))
+    const target = found === source ? undefined : found
+
+    if (target) {
+      // Ảnh người dùng tự chọn đi theo bài
+      if (source.artworkSource === 'custom' && target.artworkSource !== 'custom') {
+        if (target.artworkFile) replacedArtwork.push(target.artworkFile)
+
+        target.artworkFile = source.artworkFile
+        target.artworkSource = 'custom'
+        target.artworkStatus = 'done'
+      }
+
+      if (source.artworkFile) replacedArtwork.push(source.artworkFile)
+
+      dropped.add(source)
+      applied.push({ from, to: target.filePath })
+    } else {
+      byKey.delete(pathKey(from))
+      source.filePath = to
+      source.fileName = basename(to)
+      byKey.set(pathKey(to), source)
+      applied.push({ from, to })
+    }
+  }
+
+  if (applied.length === 0) return []
+
+  // Mảng MỚI: chỉ mục của findSongPath dựng lại
+  songs = songs.filter((song) => !dropped.has(song))
+  await persist()
+  await removeOrphanArtwork(replacedArtwork)
+
+  return applied
+}
+
 export function getStoredStamp(filePath: string): FileStamp | null {
   const song = songs.find((item) => item.filePath === filePath)
 

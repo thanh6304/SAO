@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import type { ArtworkOption, ImportProgress, ImportResult, LibrarySong } from '../../../shared/types'
+import type {
+  ArtworkOption,
+  ImportProgress,
+  ImportResult,
+  LibraryChanges,
+  LibrarySong
+} from '../../../shared/types'
+import { applyLibraryChanges } from '../services/libraryChanges'
 import type { LibraryItem, Notify } from '../types'
 import { t } from '../services/i18n'
 
@@ -55,6 +62,21 @@ export interface Library {
 
   // Người dùng chọn file ảnh trên máy làm ảnh bìa (một hoặc nhiều bài)
   chooseCustomArtwork: (filePaths: string[]) => Promise<void>
+
+  // Thêm thư mục nhạc theo dõi (main mở hộp thoại, import nội dung)
+  addWatchedFolder: () => Promise<void>
+
+  // Quét lại thư mục theo dõi
+  syncFolders: () => Promise<void>
+
+  // Chỉ chỗ mới cho bài bị mất file
+  locateSong: (filePath: string) => Promise<void>
+
+  // Import các file được mở bằng app; trả đường dẫn thư viện để phát
+  takeOpenedFiles: () => Promise<string[]>
+
+  // Đăng ký nghe khi bài đổi đường dẫn (hàng đợi, playlist cần đổi theo). Trả hàm huỷ.
+  onRelocated: (listener: (moves: Map<string, string>) => void) => () => void
 }
 
 // onlineArtwork: cài đặt "Tìm ảnh bìa trên Internet". Tắt → không gọi music:match-artwork
@@ -217,6 +239,67 @@ export function useLibrary(notify: Notify, onlineArtwork: boolean): Library {
   }, [])
 
   // ========================================
+  // CHANGES TỪ MAIN (thư mục theo dõi, tìm lại file)
+  // ========================================
+
+  const relocatedListeners = useRef(new Set<(moves: Map<string, string>) => void>())
+
+  const onRelocated = useCallback((listener: (moves: Map<string, string>) => void): (() => void) => {
+    const listeners = relocatedListeners.current
+
+    listeners.add(listener)
+
+    return () => {
+      listeners.delete(listener)
+    }
+  }, [])
+
+  const applyChanges = useCallback(
+    (changes: LibraryChanges): void => {
+      setSongs((currentSongs) => applyLibraryChanges(currentSongs, changes, toLibraryItem))
+
+      if (changes.relocated.length > 0) {
+        const moves = new Map(changes.relocated.map(({ from, song }) => [from, song.filePath]))
+
+        relocatedListeners.current.forEach((listener) => listener(moves))
+      }
+
+      changes.added.map(toLibraryItem).filter(needsArtworkLookup).forEach((song) => void findArtwork(song.filePath))
+
+      if (changes.added.length > 0) {
+        notifyRef.current(t().toast.added(changes.added.length), 'info')
+      }
+    },
+    [findArtwork]
+  )
+
+  useEffect(() => window.api.library.onChanged(applyChanges), [applyChanges])
+
+  const syncFolders = useCallback(async (): Promise<void> => {
+    try {
+      applyChanges(await window.api.library.sync())
+    } catch (error) {
+      console.error('Cannot sync watched folders:', error)
+    }
+  }, [applyChanges])
+
+  const locateSong = useCallback(async (filePath: string): Promise<void> => {
+    try {
+      const result = await window.api.library.locate(filePath)
+
+      if (result.status === 'invalid') {
+        notifyRef.current(t().toast.locateInvalid)
+      } else if (result.status === 'done') {
+        applyChanges(result.changes)
+        notifyRef.current(t().toast.located(result.changes.relocated.length), 'info')
+      }
+    } catch (error) {
+      console.error('Cannot locate file:', error)
+      notifyRef.current(t().toast.locateInvalid)
+    }
+  }, [applyChanges])
+
+  // ========================================
   // 4. LOAD
   // ========================================
 
@@ -238,7 +321,7 @@ export function useLibrary(notify: Notify, onlineArtwork: boolean): Library {
         // Tiếp tục tìm ảnh cho bài còn dang dở từ lần trước
         items.filter(needsArtworkLookup).forEach((song) => void findArtwork(song.filePath))
 
-        // Sau đó, ở nền: đọc lại các file bị sửa tag bằng app khác
+        // Sau đó, ở nền: đọc lại các file bị sửa tag bằng app khác, rồi quét thư mục theo dõi
         return window.api.library.refresh().then((updated) => {
           if (cancelled || updated.length === 0) return
 
@@ -259,7 +342,7 @@ export function useLibrary(notify: Notify, onlineArtwork: boolean): Library {
         }).catch((error) => {
           // Thư viện đã tải xong — lỗi đọc lại không đáng làm phiền người dùng
           console.error('Cannot refresh library metadata:', error)
-        })
+        }).then(() => (cancelled ? undefined : syncFolders()))
       })
       .catch((error) => {
         console.error('Cannot load library:', error)
@@ -273,7 +356,7 @@ export function useLibrary(notify: Notify, onlineArtwork: boolean): Library {
     return () => {
       cancelled = true
     }
-  }, [findArtwork])
+  }, [findArtwork, syncFolders])
 
   // ========================================
   // 5. IMPORT & REMOVE
@@ -296,8 +379,13 @@ export function useLibrary(notify: Notify, onlineArtwork: boolean): Library {
         const result = await start()
         const added = result.added.map(toLibraryItem)
 
-        // Hiện bài ngay, không chờ ảnh online
-        setSongs((currentSongs) => [...currentSongs, ...added])
+        // Hiện bài ngay, không chờ ảnh online.
+        // Bỏ bài đã có: thư mục theo dõi có thể vừa đẩy cùng bài đó sang
+        setSongs((currentSongs) => {
+          const known = new Set(currentSongs.map((song) => song.filePath))
+
+          return [...currentSongs, ...added.filter((song) => !known.has(song.filePath))]
+        })
 
         // Tìm ảnh online ở nền cho bài thiếu ảnh
         added.filter(needsArtworkLookup).forEach((song) => void findArtwork(song.filePath))
@@ -352,6 +440,44 @@ export function useLibrary(notify: Notify, onlineArtwork: boolean): Library {
     [runImport]
   )
 
+  const addWatchedFolder = useCallback(
+    () => runImport(() => window.api.folders.add()),
+    [runImport]
+  )
+
+  const takeOpenedFiles = useCallback(async (): Promise<string[]> => {
+    let paths: string[] = []
+
+    // Không đi qua runImport: file được mở phải được xử lý kể cả khi đang có lượt import khác
+    // (main xếp hàng các thao tác thư viện)
+    try {
+      const opened = await window.api.files.takeOpened()
+
+      paths = opened.paths
+
+      const added = opened.result.added.map(toLibraryItem)
+
+      setSongs((currentSongs) => {
+        const known = new Set(currentSongs.map((song) => song.filePath))
+
+        return [...currentSongs, ...added.filter((song) => !known.has(song.filePath))]
+      })
+
+      added.filter(needsArtworkLookup).forEach((song) => void findArtwork(song.filePath))
+
+      const failed = [...opened.result.failed, ...opened.result.unsupported]
+
+      if (failed.length > 0) {
+        notifyRef.current(t().toast.failed(failed.length, formatFileList(failed)))
+      }
+    } catch (error) {
+      console.error('Cannot open files:', error)
+      notifyRef.current(t().toast.importFailed)
+    }
+
+    return paths
+  }, [findArtwork])
+
   const addImported = useCallback(
     (newSongs: LibrarySong[]): void => {
       const added = newSongs.map(toLibraryItem)
@@ -403,6 +529,11 @@ export function useLibrary(notify: Notify, onlineArtwork: boolean): Library {
     findArtwork,
     selectArtwork,
     rejectArtwork,
-    chooseCustomArtwork
+    chooseCustomArtwork,
+    addWatchedFolder,
+    syncFolders,
+    locateSong,
+    takeOpenedFiles,
+    onRelocated
   }
 }

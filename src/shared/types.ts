@@ -239,3 +239,38 @@ export type CustomArtworkResult =
   | { status: 'cancelled' }
   | { status: 'invalid' }
   | { status: 'done'; artworkUrl: string; filePaths: string[] }
+
+// ========================================
+// WATCHED FOLDERS / OPENED FILES (Phase 10)
+// ========================================
+
+// Thay đổi thư viện do main phát hiện (thư mục theo dõi, tìm lại file)
+export interface LibraryChanges {
+  added: LibrarySong[]
+  updated: LibrarySong[]
+
+  // Bài đổi đường dẫn: `from` → bài với đường dẫn mới
+  relocated: Array<{ from: string; song: LibrarySong }>
+
+  // Chỉ những bài VỪA đổi trạng thái
+  missing: string[]
+  restored: string[]
+}
+
+export type LocateResult =
+  | { status: 'cancelled' }
+  | { status: 'invalid' }
+  | { status: 'done'; changes: LibraryChanges }
+
+export interface WatchedFolder {
+  path: string
+  available: boolean
+}
+
+// File được mở bằng app (double-click / "Open with")
+export interface OpenedFiles {
+  result: ImportResult
+
+  // Đường dẫn trong thư viện của các file được mở, theo đúng thứ tự
+  paths: string[]
+}

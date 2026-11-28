@@ -133,6 +133,7 @@ export const en = {
     goToAlbum: 'Go to album',
     goToArtist: 'Go to artist',
     removeFromLibrary: 'Remove from library',
+    locateFile: 'Locate file…',
     playSongs: (n: number) => `Play ${n} songs`,
     changeArtworkMany: (n: number) => `Change artwork for ${n} songs…`,
     removeSongsFromLibrary: (n: number) => `Remove ${n} songs from library…`
@@ -316,7 +317,10 @@ export const en = {
     likedMany: (n: number) => `Added ${plural(n, 'song', 'songs')} to Liked Songs.`,
     unlikedMany: (n: number) => `Removed ${plural(n, 'song', 'songs')} from Liked Songs.`,
     historyClearFailed: 'Could not clear the history.',
-    settingsSaveFailed: 'Settings could not be saved.'
+    settingsSaveFailed: 'Settings could not be saved.',
+    located: (n: number) => (n === 1 ? 'File found.' : `Found ${n} files.`),
+    locateInvalid: 'That file could not be used. Choose a playable audio file.',
+    folderRemoveFailed: 'The folder could not be removed.'
   },
 
   audioError: {
@@ -358,6 +362,14 @@ export const en = {
     shortcutsSection: 'Keyboard shortcuts',
     shortcutKeys: 'Keys',
     shortcutAction: 'Action',
+    foldersSection: 'Watched folders',
+    foldersHint: 'New songs in these folders are added automatically; renamed or moved files are followed. Songs whose file disappears are marked as missing, not deleted.',
+    foldersEmpty: 'No folders are being watched.',
+    addFolder: 'Add folder…',
+    rescan: 'Rescan now',
+    stopWatching: 'Stop watching',
+    stopWatchingFolder: (path: string) => `Stop watching ${path}`,
+    folderUnavailable: 'Not available right now',
     dataSection: 'Your data',
     dataHint: 'Your library, playlists, artwork cache and listening history are stored here. Removing the app keeps them.',
     openDataFolder: 'Open data folder',
@@ -374,6 +386,7 @@ export const en = {
     importPlaylist: 'Import Playlist',
     m3uPlaylist: 'M3U Playlist',
     chooseArtwork: 'Choose Artwork',
+    locateFile: 'Locate Missing File',
     images: 'Images',
     previous: 'Previous',
     play: 'Play',

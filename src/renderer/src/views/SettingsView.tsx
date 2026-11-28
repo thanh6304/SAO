@@ -1,7 +1,9 @@
 import PageHeader from '../components/PageHeader'
+import WatchedFoldersSection from '../components/WatchedFoldersSection'
 import type { Settings } from '../hooks/useSettings'
 import { SHORTCUTS } from '../hooks/useKeyboardShortcuts'
 import { useT } from '../hooks/useT'
+import type { Notify } from '../types'
 import { LANGUAGES, messagesFor, isLanguageSetting } from '../../../shared/i18n'
 
 // ========================================
@@ -12,9 +14,15 @@ import { LANGUAGES, messagesFor, isLanguageSetting } from '../../../shared/i18n'
 
 interface SettingsViewProps {
   settings: Settings
+
+  // Số bài trong thư viện: đổi → thư mục vừa được quét, đọc lại danh sách
+  songCount: number
+  onAddFolder: () => Promise<void>
+  onRescan: () => Promise<void>
+  notify: Notify
 }
 
-function SettingsView({ settings }: SettingsViewProps): React.JSX.Element {
+function SettingsView({ settings, songCount, onAddFolder, onRescan, notify }: SettingsViewProps): React.JSX.Element {
   const t = useT()
   const { info, update, openDataFolder } = settings
 
@@ -76,6 +84,13 @@ function SettingsView({ settings }: SettingsViewProps): React.JSX.Element {
 
           <p className="settings__hint">{t.settings.customArtworkHint}</p>
         </section>
+
+        <WatchedFoldersSection
+          songCount={songCount}
+          onAddFolder={onAddFolder}
+          onRescan={onRescan}
+          notify={notify}
+        />
 
         {/* 3. Phím tắt */}
         <section className="settings__section">

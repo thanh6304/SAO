@@ -88,6 +88,27 @@ export async function forgetSongsInStats(filePaths: string[]): Promise<void> {
   await store.save(stats)
 }
 
+// Bài đổi đường dẫn → lịch sử và số lần nghe đi theo (cộng dồn nếu đích đã có)
+export async function remapSongsInStats(moves: Map<string, string>): Promise<void> {
+  const playCounts: Record<string, number> = {}
+
+  for (const [filePath, count] of Object.entries(stats.playCounts)) {
+    const target = moves.get(filePath) ?? filePath
+
+    playCounts[target] = (playCounts[target] ?? 0) + count
+  }
+
+  const next: ListeningStats = {
+    recent: stats.recent.map((record) => ({ ...record, filePath: moves.get(record.filePath) ?? record.filePath })),
+    playCounts
+  }
+
+  if (JSON.stringify(next) === JSON.stringify(stats)) return
+
+  stats = next
+  await store.save(stats)
+}
+
 export async function clearRecent(): Promise<ListeningStats> {
   stats = { ...stats, recent: [] }
   await store.save(stats)

@@ -340,6 +340,21 @@ export function pruneRemoved(
   }
 }
 
+// Bài đổi đường dẫn (file bị dời / đổi tên) → hàng đợi trỏ theo, không mất vị trí
+export function remapPaths(state: QueueState, moves: ReadonlyMap<string, string>): QueueState {
+  const one = (filePath: string | null): string | null => (filePath ? moves.get(filePath) ?? filePath : null)
+  const many = (list: string[]): string[] => list.map((filePath) => moves.get(filePath) ?? filePath)
+
+  return {
+    ...state,
+    current: one(state.current),
+    anchor: one(state.anchor),
+    upNext: many(state.upNext),
+    shuffledOrder: state.shuffledOrder && many(state.shuffledOrder),
+    context: state.context && many(state.context)
+  }
+}
+
 // ========================================
 // 7. VIEW
 // ========================================

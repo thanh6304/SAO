@@ -2,6 +2,10 @@ import type {
   AddToPlaylistResult,
   AppSettings,
   CustomArtworkResult,
+  LibraryChanges,
+  LocateResult,
+  OpenedFiles,
+  WatchedFolder,
   SettingsInfo,
   ArtworkLookupResult,
   ListeningStats,
@@ -33,6 +37,9 @@ interface SAOApi {
     setArtwork: (filePath: string, artworkDataUrl: string) => Promise<void>
     rejectArtwork: (filePath: string) => Promise<void>
     chooseArtwork: (filePaths: string[]) => Promise<CustomArtworkResult>
+    sync: () => Promise<LibraryChanges>
+    locate: (filePath: string) => Promise<LocateResult>
+    onChanged: (listener: (changes: LibraryChanges) => void) => () => void
   }
 
   music: {
@@ -58,6 +65,17 @@ interface SAOApi {
     get: () => Promise<ListeningStats>
     recordPlay: (filePath: string) => Promise<ListeningStats>
     clearRecent: () => Promise<ListeningStats>
+  }
+
+  folders: {
+    get: () => Promise<WatchedFolder[]>
+    add: () => Promise<ImportResult>
+    remove: (folder: string) => Promise<WatchedFolder[]>
+  }
+
+  files: {
+    takeOpened: () => Promise<OpenedFiles>
+    onOpened: (listener: () => void) => () => void
   }
 
   settings: {
