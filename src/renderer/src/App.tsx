@@ -212,6 +212,11 @@ function App({ initialSettings }: AppProps): React.JSX.Element {
 
   useOpenedFiles(library, player)
 
+  // Bấm phát một MV → mở màn hình đang phát để thấy hình
+  const { onVideoStarted } = player
+
+  useEffect(() => onVideoStarted(() => setNowPlayingOpen(true)), [onVideoStarted])
+
   // Bài đổi đường dẫn (file bị dời / đổi tên) → hàng đợi, playlist, lượt nghe đổi theo
   const { onRelocated } = library
   const { remapSongs } = player

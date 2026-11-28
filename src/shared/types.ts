@@ -32,6 +32,9 @@ export interface SongMetadata {
   year: number | null
   genre: string | null
 
+  // File có hình (MV) → hiện video ở màn hình đang phát
+  hasVideo: boolean
+
   // ReplayGain (dB), null = file không có tag
   trackGain: number | null
   albumGain: number | null

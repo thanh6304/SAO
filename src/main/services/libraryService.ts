@@ -68,6 +68,7 @@ export interface StoredSong {
   discNumber: number | null
   year: number | null
   genre: string | null
+  hasVideo: boolean
   trackGain: number | null
   albumGain: number | null
 
@@ -174,6 +175,7 @@ function parseStoredSong(value: unknown): StoredSong | null {
     discNumber: optionalNumber(song.discNumber),
     year: optionalNumber(song.year),
     genre: optionalText(song.genre),
+    hasVideo: song.hasVideo === true,
     trackGain: optionalNumber(song.trackGain),
     albumGain: optionalNumber(song.albumGain),
 
@@ -534,6 +536,7 @@ export async function toLibrarySongs(
       discNumber: song.discNumber,
       year: song.year,
       genre: song.genre,
+      hasVideo: song.hasVideo,
       trackGain: song.trackGain,
       albumGain: song.albumGain,
 
@@ -563,7 +566,7 @@ export async function getLibrarySongs(
 function metadataFields(metadata: SongMetadata, stamp: FileStamp): Pick<
   StoredSong,
   'fileName' | 'title' | 'artist' | 'album' | 'duration' | 'format' | 'albumArtist' |
-  'trackNumber' | 'discNumber' | 'year' | 'genre' | 'trackGain' | 'albumGain' | 'fileSize' | 'fileModifiedAt'
+  'trackNumber' | 'discNumber' | 'year' | 'genre' | 'hasVideo' | 'trackGain' | 'albumGain' | 'fileSize' | 'fileModifiedAt'
 > {
   return {
     fileName: metadata.fileName,
@@ -578,6 +581,7 @@ function metadataFields(metadata: SongMetadata, stamp: FileStamp): Pick<
     discNumber: metadata.discNumber,
     year: metadata.year,
     genre: metadata.genre,
+    hasVideo: metadata.hasVideo,
     trackGain: metadata.trackGain,
     albumGain: metadata.albumGain,
 

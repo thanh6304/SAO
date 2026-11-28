@@ -100,6 +100,9 @@ export interface Player {
   sleepTimer: SleepTimer
   // minutes = số phút; 'track' = hết bài này; null = tắt hẹn giờ
   setSleepTimer: (value: number | 'track' | null) => void
+
+  // Đăng ký nghe khi người dùng BẤM phát một video (tự chuyển bài thì không). Trả hàm huỷ.
+  onVideoStarted: (listener: () => void) => () => void
 }
 
 // ========================================
@@ -239,6 +242,25 @@ export function usePlayer(
   // 5. CONTROLS
   // ========================================
 
+  const videoListeners = useRef(new Set<() => void>())
+
+  const onVideoStarted = useCallback((listener: () => void): (() => void) => {
+    const listeners = videoListeners.current
+
+    listeners.add(listener)
+
+    return () => {
+      listeners.delete(listener)
+    }
+  }, [])
+
+  // Gọi ở các thao tác BẤM phát của người dùng
+  const announce = useCallback((filePath: string): void => {
+    if (songsRef.current.find((song) => song.filePath === filePath)?.hasVideo) {
+      videoListeners.current.forEach((listener) => listener())
+    }
+  }, [])
+
   const playSong = useCallback(
     async (song: LibraryItem, context: string[] | null = null): Promise<void> => {
       if (!song.available) return
@@ -246,9 +268,10 @@ export function usePlayer(
       const next = Q.startFrom(queueRef.current, getLibrary().paths, song.filePath, undefined, context)
 
       setQueue(next)
+      announce(song.filePath)
       await startPlayback(song.filePath)
     },
-    [getLibrary, setQueue, startPlayback]
+    [announce, getLibrary, setQueue, startPlayback]
   )
 
   const togglePlayback = useCallback(async (): Promise<void> => {
@@ -307,8 +330,9 @@ export function usePlayer(
       )
 
       goTo(next)
+      announce(first.filePath)
     },
-    [getLibrary, goTo]
+    [announce, getLibrary, goTo]
   )
 
   const stop = useCallback((): void => {
@@ -416,7 +440,8 @@ export function usePlayer(
 
     const next = Q.advance(queue, libraryPaths, isPlayable, true)
 
-    if (!next?.current) {
+    // Gapless / crossfade chỉ cho âm thanh: video đang phát hoặc sắp phát thì chuyển bài thường
+    if (!next?.current || songsByPath.get(queue.current)?.hasVideo || songsByPath.get(next.current)?.hasVideo) {
       cancel()
       return
     }
@@ -587,8 +612,9 @@ export function usePlayer(
       if (!filePath || !getLibrary().isPlayable(filePath)) return
 
       goTo({ ...state, current: filePath, upNext: state.upNext.slice(index + 1) })
+      announce(filePath)
     },
-    [getLibrary, goTo]
+    [announce, getLibrary, goTo]
   )
 
   // Bấm một bài "sắp phát từ thư viện" → ngữ cảnh nhảy tới đó, giữ nguyên hàng đợi
@@ -597,8 +623,9 @@ export function usePlayer(
       if (!song.available) return
 
       goTo({ ...queueRef.current, current: song.filePath, anchor: song.filePath })
+      announce(song.filePath)
     },
-    [goTo]
+    [announce, goTo]
   )
 
   const forgetSongs = useCallback(
@@ -850,6 +877,7 @@ export function usePlayer(
     remapSongs,
     ready,
     sleepTimer,
-    setSleepTimer
+    setSleepTimer,
+    onVideoStarted
   }
 }

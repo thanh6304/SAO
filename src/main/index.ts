@@ -32,7 +32,7 @@ import {
   findAudioFiles,
   mapWithConcurrency,
   scanSong,
-  SUPPORTED_AUDIO_EXTENSIONS
+  SUPPORTED_MEDIA_EXTENSIONS
 } from './services/scanService'
 
 import { lookupArtwork } from './services/artworkLookupService'
@@ -91,6 +91,7 @@ import { hasTray, hideTray, showTray } from './services/trayService'
 import { createFolderWatcher } from './services/folderWatcher'
 import { syncLibrary } from './services/librarySyncService'
 import { extractAudioArgs } from './services/openFilesService'
+import { createFileStream, parseByteRange } from './services/mediaStream'
 import { suggestRelocations, type PathMove } from './services/pathUtils'
 
 import type { ArtworkLookupResult, M3uImportResult, PlayerCommand } from '../shared/types'
@@ -145,17 +146,19 @@ import {
   type ScannedSong
 } from './services/libraryService'
 
-const supportedAudioExtensions = SUPPORTED_AUDIO_EXTENSIONS
+const supportedMediaExtensions = SUPPORTED_MEDIA_EXTENSIONS
 const authorizedAudioFiles = new Set<string>()
 const audioSources = new Map<string, string>()
 const MAX_AUDIO_TOKENS = 3
-const audioContentTypes: Record<string, string> = {
+const mediaContentTypes: Record<string, string> = {
   '.mp3': 'audio/mpeg',
   '.wav': 'audio/wav',
   '.flac': 'audio/flac',
   '.aac': 'audio/aac',
   '.m4a': 'audio/mp4',
-  '.ogg': 'audio/ogg'
+  '.ogg': 'audio/ogg',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm'
 }
 
 protocol.registerSchemesAsPrivileged([
@@ -165,7 +168,9 @@ protocol.registerSchemesAsPrivileged([
       standard: true,
       secure: true,
       supportFetchAPI: true,
-      corsEnabled: true
+      corsEnabled: true,
+      // Thẻ <video> / <audio> mặc định đợi cả phản hồi; stream = nhận dần
+      stream: true
     }
   },
   {
@@ -236,7 +241,7 @@ async function getAuthorizedAudioPath(filePath: string): Promise<string> {
 
   const resolvedPath = resolve(filePath)
 
-  if (!supportedAudioExtensions.has(extname(resolvedPath).toLowerCase())) {
+  if (!supportedMediaExtensions.has(extname(resolvedPath).toLowerCase())) {
     throw new Error('Unsupported audio file format')
   }
 
@@ -257,7 +262,7 @@ async function authorizeAudioFile(filePath: string): Promise<string | null> {
     const realPath = await fs.realpath(filePath)
     const stats = await fs.stat(realPath)
 
-    if (!stats.isFile() || !supportedAudioExtensions.has(extname(realPath).toLowerCase())) {
+    if (!stats.isFile() || !supportedMediaExtensions.has(extname(realPath).toLowerCase())) {
       return null
     }
 
@@ -289,7 +294,7 @@ async function checkLibraryFiles(): Promise<Map<string, FileStamp>> {
     try {
       const stats = await fs.stat(filePath)
 
-      if (stats.isFile() && supportedAudioExtensions.has(extname(filePath).toLowerCase())) {
+      if (stats.isFile() && supportedMediaExtensions.has(extname(filePath).toLowerCase())) {
         authorizedAudioFiles.add(filePath)
         files.set(filePath, { size: stats.size, modifiedAt: Math.round(stats.mtimeMs) })
       }
@@ -358,6 +363,7 @@ async function runImport(selectedPaths: string[], sender: WebContents): Promise<
 
   result.truncated = found.truncated
   result.failed.push(...found.rejected.map((filePath) => basename(filePath)))
+  result.unsupported.push(...found.unsupported.map((filePath) => basename(filePath)))
 
   // 2. Cấp quyền + bỏ bài đã có trong thư viện
   const newPaths: string[] = []
@@ -764,59 +770,32 @@ app.whenReady().then(async () => {
     }
 
     try {
-      const stats = await fs.stat(filePath)
-      const fileSize = stats.size
-      const contentType = audioContentTypes[extname(filePath).toLowerCase()]
-      const range = request.headers.get('range')
+      const { size } = await fs.stat(filePath)
+      const headers: Record<string, string> = {
+        'Content-Type': mediaContentTypes[extname(filePath).toLowerCase()] ?? 'application/octet-stream',
+        'Accept-Ranges': 'bytes'
+      }
+      const rangeHeader = request.headers.get('range')
 
-      if (range) {
-        const match = /^bytes=(\d*)-(\d*)$/.exec(range)
+      if (!rangeHeader) {
+        headers['Content-Length'] = String(size)
 
-        if (!match) {
-          return new Response('Invalid byte range', { status: 416 })
-        }
-
-        const start = match[1] ? Number(match[1]) : 0
-        const requestedEnd = match[2] ? Number(match[2]) : fileSize - 1
-        const end = Math.min(requestedEnd, fileSize - 1)
-
-        if (start > end || start >= fileSize) {
-          return new Response('Requested range is not satisfiable', {
-            status: 416,
-            headers: { 'Content-Range': `bytes */${fileSize}` }
-          })
-        }
-
-        const length = end - start + 1
-        const handle = await fs.open(filePath, 'r')
-
-        try {
-          const audioData = Buffer.alloc(length)
-          await handle.read(audioData, 0, length, start)
-
-          return new Response(audioData, {
-            status: 206,
-            headers: {
-              'Content-Type': contentType ?? 'application/octet-stream',
-              'Accept-Ranges': 'bytes',
-              'Content-Length': String(length),
-              'Content-Range': `bytes ${start}-${end}/${fileSize}`
-            }
-          })
-        } finally {
-          await handle.close()
-        }
+        return new Response(createFileStream(filePath, 0, size - 1), { headers })
       }
 
-      const audioData = await fs.readFile(filePath)
+      const range = parseByteRange(rangeHeader, size)
 
-      return new Response(audioData, {
-        headers: {
-          'Content-Type': contentType ?? 'application/octet-stream',
-          'Accept-Ranges': 'bytes',
-          'Content-Length': String(audioData.byteLength)
-        }
-      })
+      if (!range) {
+        return new Response('Requested range is not satisfiable', {
+          status: 416,
+          headers: { 'Content-Range': `bytes */${size}` }
+        })
+      }
+
+      headers['Content-Length'] = String(range.end - range.start + 1)
+      headers['Content-Range'] = `bytes ${range.start}-${range.end}/${size}`
+
+      return new Response(createFileStream(filePath, range.start, range.end), { status: 206, headers })
     } catch (error) {
       console.error('Failed to read authorized audio source:', error)
       return new Response('Audio source could not be read', { status: 500 })
@@ -868,7 +847,7 @@ app.whenReady().then(async () => {
       filters: [
         {
           name: systemText().audioFiles,
-          extensions: [...SUPPORTED_AUDIO_EXTENSIONS].map((extension) => extension.slice(1))
+          extensions: [...SUPPORTED_MEDIA_EXTENSIONS].map((extension) => extension.slice(1))
         }
       ]
     })
@@ -1208,7 +1187,7 @@ app.whenReady().then(async () => {
 
     // 1. Đọc danh sách, chỉ giữ file nhạc (không cho M3U kéo theo cả thư mục)
     const { paths, skipped } = parseM3u(await fs.readFile(m3uPath, 'utf8'), m3uPath)
-    const audioPaths = paths.filter((filePath) => supportedAudioExtensions.has(extname(filePath).toLowerCase()))
+    const audioPaths = paths.filter((filePath) => supportedMediaExtensions.has(extname(filePath).toLowerCase()))
 
     // 2. Import bài chưa có trong thư viện
     const importResult = await importPaths(audioPaths, event.sender)
@@ -1257,7 +1236,7 @@ app.whenReady().then(async () => {
       filters: [
         {
           name: systemText().audioFiles,
-          extensions: [...SUPPORTED_AUDIO_EXTENSIONS].map((extension) => extension.slice(1))
+          extensions: [...SUPPORTED_MEDIA_EXTENSIONS].map((extension) => extension.slice(1))
         }
       ]
     }

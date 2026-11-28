@@ -120,6 +120,7 @@ export const en = {
     pauseSong: (title: string) => `Pause ${title}`,
     missingSong: (title: string) => `${title} — file missing`,
     fileNotFound: 'File not found',
+    video: 'Music video',
     likeSong: (title: string) => `Add ${title} to Liked Songs`,
     unlikeSong: (title: string) => `Remove ${title} from Liked Songs`,
     moreOptions: 'More options',
@@ -196,7 +197,7 @@ export const en = {
 
   dropOverlay: {
     title: 'Drop to import',
-    hint: 'Music files or whole folders'
+    hint: 'Music or video files, or whole folders'
   },
 
   albums: {
@@ -346,6 +347,7 @@ export const en = {
     fullScreen: 'Full screen',
     exitFullScreen: 'Exit full screen',
     lyrics: 'Lyrics',
+    noPicture: 'The picture of this video cannot be shown (unsupported video codec). Only the sound plays.',
     noLyrics: 'No lyrics found.',
     noLyricsHint: 'Put a .lrc file with the same name next to the music file, or use a file with embedded lyrics.',
     loadingLyrics: 'Loading lyrics…',
@@ -423,7 +425,7 @@ export const en = {
   system: {
     selectMusicFiles: 'Select Music Files',
     selectMusicFolders: 'Select Music Folders',
-    audioFiles: 'Audio Files',
+    audioFiles: 'Music and Video Files',
     exportPlaylist: 'Export Playlist',
     importPlaylist: 'Import Playlist',
     m3uPlaylist: 'M3U Playlist',

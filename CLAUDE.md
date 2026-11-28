@@ -74,6 +74,7 @@ src/
 │       ├── playlistService.ts         # playlists.json: playlist + Yêu thích
 │       ├── statsService.ts            # stats.json: lịch sử nghe + số lần nghe
 │       ├── m3uService.ts              # đọc / ghi playlist .m3u / .m3u8
+│       ├── mediaStream.ts             # đọc file theo luồng + header Range cho sao-audio://
 │       ├── dataLocationService.ts     # nơi lưu dữ liệu: file chỉ đường, chép an toàn — MỌI đường dẫn dữ liệu qua đây
 │       ├── lyricsService.ts           # lời: file .lrc cạnh bài, hoặc lời nhúng
 │       ├── notificationService.ts     # thông báo đổi bài (quyết định là hàm thuần)
@@ -148,6 +149,15 @@ src/
 - Cân bằng dùng `element.volume` (nền -6 dB), KHÔNG dùng Web Audio: nguồn `sao-audio://` khác origin, cấu hình
   CORS sai thì ra im lặng.
 - Mọi thay đổi hàng đợi đi qua `setQueue` (nó huỷ bài nạp sẵn).
+
+**Video (Phase 13):**
+- Hai deck của `audioService` là thẻ `<video>` (phát được cả file chỉ có tiếng). Chúng nằm trong `.media-host` ẩn;
+  màn hình đang phát MƯỢN deck đang phát bằng `mountVideo`. Thẻ rời khỏi trang sẽ bị tạm dừng → trả về chỗ cất
+  trong `useLayoutEffect`, đừng đổi sang `useEffect` hay để React tạo thẻ video riêng.
+- Scheme `sao-audio` phải có `stream: true`; handler trả luồng (`createFileStream`), không đọc cả đoạn vào RAM.
+- Không nạp sẵn (gapless / crossfade) khi bài hiện tại hoặc bài kế là video. Không tìm ảnh bìa online cho video.
+- `SUPPORTED_MEDIA_EXTENSIONS` KHÔNG đồng bộ hết sang `fileAssociations`: cố ý không đăng ký .mp4 / .webm (tránh
+  giành mở video mặc định của người dùng).
 
 **Quy tắc renderer:**
 - Component không gọi `window.api` trực tiếp — đi qua hook (`useLibrary`, `usePlayer`).
@@ -299,7 +309,7 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
 
 ---
 
-## 6. Trạng thái hiện tại (cập nhật 2026-11-29, sau Phase 12)
+## 6. Trạng thái hiện tại (cập nhật 2026-11-29, sau Phase 13)
 
 ### Đã xong và chạy được
 
@@ -351,6 +361,9 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
   `playing`; CHƯA đo âm thanh thực ra loa, và MP3 vẫn còn khoảng đệm của bộ mã hoá). Cân bằng ReplayGain
   (tắt / theo bài / theo album), crossfade 0–12 giây, hẹn giờ tắt (15–60 phút hoặc hết bài này).
   Bài import trước Phase 11 được đọc lại tag một lần ở lần mở đầu tiên.
+- **Video MV** (Phase 13): MP4 (H.264 / AAC) và WebM nằm chung thư viện, có nhãn MV; bấm phát thì mở màn hình
+  đang phát; bấm hình = phát / tạm dừng, bấm đúp = toàn màn hình. MKV / AVI / WMV / MOV / FLV được báo chưa hỗ
+  trợ lúc import. Codec hình không giải mã được → vẫn phát tiếng và có dòng cảnh báo.
 - **Màn hình đang phát + lời** (Phase 12): bấm ảnh bìa hoặc phím N; lời đồng bộ chạy theo nhạc, bấm dòng để
   tua; nút toàn màn hình. Màn hình này là `role="region"`: `role="dialog"` làm mọi phím tắt bị tắt.
 - **Thông báo + khay**: thông báo khi đổi bài chỉ lúc cửa sổ không focus (mặc định bật); thu xuống khay khi
@@ -443,7 +456,7 @@ lần và mọi test lỗi "Cannot read properties of undefined (reading 'config
   tính theo thời gian BÀI nên 30 giây bài ≈ 8 giây thật.
 - File mẫu cắt ngắn giữ header thời lượng của file gốc (292 giây cho ~25 giây âm thanh): tua quá
   phần dữ liệu thật → lỗi code=2. Đó là lỗi của dữ liệu mẫu, không phải của app (đã kiểm chứng).
-- Hiện có: 162 unit test (`npm test`), 203 kiểm tra e2e trong 10 kịch bản (`npm run test:e2e`).
+- Hiện có: 166 unit test (`npm test`), 225 kiểm tra e2e trong 11 kịch bản (`npm run test:e2e`).
 - E2E chạy cửa sổ THẬT: đã gặp vài lần menu tự đóng / kịch bản lỗi ngẫu nhiên, chạy lại thì qua. Chưa tái hiện
   được khi gắn đầu dò; nghi do chuột / bàn phím đang dùng trên máy lọt vào cửa sổ test → nên để máy yên khi chạy.
 - `options.startupFiles` (harness) giả lập double-click lúc app chưa mở; `t.openWithSecondInstance` chạy tiến
@@ -626,11 +639,13 @@ Thiếu tính năng này thì mọi thao tác trên thư viện lớn phải l�
 - [x] **Kiểm tra tay** (người dùng xác nhận đạt 2026-11-29, bản cài đặt): thông báo Windows hiện thật; biểu tượng và menu khay; toàn màn hình;
       lời với file nhạc thật; đổi nơi lưu sang ổ khác rồi mở lại; rút ổ đó và mở app (phải hỏi)
 
-### Phase 13 — Phát video MV (desktop)
+### Phase 13 — Phát video MV (desktop) ✅
 
-- [ ] Import MP4 / WebM vào chung thư viện (hàng đợi, playlist như bài nhạc); loại không phát được thì báo lúc import
-- [ ] Video hiện ở màn hình "Đang phát", có toàn màn hình; gapless / crossfade chỉ áp cho file âm thanh
-- [ ] `sao-audio://` phải đọc theo luồng: hiện có đường nạp cả đoạn / cả file vào bộ nhớ, không ổn với video lớn
+- [x] Import MP4 / WebM vào chung thư viện; định dạng video khác được báo lúc import
+- [x] Video hiện ở màn hình "Đang phát", có toàn màn hình; gapless / crossfade chỉ áp cho file âm thanh
+- [x] `sao-audio://` đọc theo luồng (đã thử phát + tua file 300 MB)
+- [ ] **Kiểm tra tay** với MV THẬT: tiếng hình khớp, tua file lớn, bấm đúp ra toàn màn hình, MV H.265 (nếu có)
+      thì hiện hình hoặc cảnh báo; thu xuống khay khi đang phát MV
 
 ### Phase 14 — Đồng bộ online (desktop)
 

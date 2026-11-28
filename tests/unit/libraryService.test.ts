@@ -32,7 +32,7 @@ function scanned(n: number, artwork: string | null): { metadata: SongMetadata; s
       trackNumber: n,
       discNumber: null,
       year: 2020,
-      genre: 'Pop', trackGain: null, albumGain: null,
+      genre: 'Pop', hasVideo: false, trackGain: null, albumGain: null,
       artworkDataUrl: artwork,
       artworkSource: artwork ? 'embedded' : 'none'
     },

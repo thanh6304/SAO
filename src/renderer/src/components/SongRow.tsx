@@ -190,6 +190,8 @@ function SongRow({
         <span className="song-row__title">{song.title}</span>
 
         <span className="song-row__sub">
+          {song.hasVideo && <span className="video-badge" title={t.songList.video}>MV</span>}
+
           {song.available ? (
             displayArtist(song.artist)
           ) : (

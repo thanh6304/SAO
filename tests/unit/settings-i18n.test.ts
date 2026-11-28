@@ -137,7 +137,7 @@ function scanned(n: number, artwork: string | null): Scanned {
       trackNumber: n,
       discNumber: null,
       year: null,
-      genre: null, trackGain: null, albumGain: null,
+      genre: null, hasVideo: false, trackGain: null, albumGain: null,
       artworkDataUrl: artwork,
       artworkSource: artwork ? 'embedded' : 'none'
     },

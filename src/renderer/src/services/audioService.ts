@@ -8,13 +8,18 @@ export interface AudioState {
   error: string | null
   currentTime: number
   duration: number | null
+
+  // Chiều rộng hình của file đang nạp; 0 = không có hình (hoặc codec hình không giải mã được)
+  videoWidth: number
+
   volume: number
   muted: boolean
 }
 
 // Một "đầu đĩa". App có hai cái: một đang phát, một nạp sẵn bài kế (để chuyển bài liền mạch).
 interface Deck {
-  audio: HTMLAudioElement
+  // Thẻ <video> phát được cả file chỉ có tiếng; màn hình đang phát mượn nó để hiện hình MV
+  audio: HTMLVideoElement
 
   // Hệ số cân bằng âm lượng của bài đang nạp
   gain: number
@@ -48,6 +53,9 @@ const FADE_STEP_MS = 50
  *      rồi báo `onAdvance` để player cập nhật hàng đợi. Không có gì nạp sẵn → báo `onEnded`.
  */
 class AudioService {
+  // Chỗ "cất" hai thẻ khi không ai hiển thị. Thẻ rời khỏi trang sẽ bị trình duyệt tạm dừng
+  private readonly host = this.createHost()
+  private videoContainer: HTMLElement | null = null
   private active: Deck = this.createDeck()
   private standby: Deck = this.createDeck()
   private readonly listeners = new Set<() => void>()
@@ -67,6 +75,7 @@ class AudioService {
     error: null,
     currentTime: 0,
     duration: null,
+    videoWidth: 0,
     volume: 1,
     muted: false
   }
@@ -171,6 +180,22 @@ class AudioService {
     if (this.fadeTimer === null) this.unload(this.standby)
   }
 
+  /**
+   * Shows the playing video inside `container`. Returns a function that puts it back.
+   * Moving a media element within the document does not interrupt playback.
+   */
+  mountVideo(container: HTMLElement): () => void {
+    this.videoContainer = container
+    this.placeDecks()
+
+    return () => {
+      if (this.videoContainer !== container) return
+
+      this.videoContainer = null
+      this.placeDecks()
+    }
+  }
+
   setCrossfade(seconds: number): void {
     this.crossfadeSeconds = Math.max(0, seconds)
   }
@@ -256,11 +281,33 @@ class AudioService {
   // INTERNAL
   // ========================================
 
+  private createHost(): HTMLDivElement {
+    const host = document.createElement('div')
+
+    host.hidden = true
+    host.className = 'media-host'
+    document.body.appendChild(host)
+
+    return host
+  }
+
+  // Deck đang phát vào khung hiển thị (nếu có), deck kia về chỗ cất
+  private placeDecks(): void {
+    for (const deck of [this.active, this.standby]) {
+      const target = deck === this.active && this.videoContainer ? this.videoContainer : this.host
+
+      if (deck.audio.parentNode !== target) target.appendChild(deck.audio)
+    }
+  }
+
   private createDeck(): Deck {
-    const audio = new Audio()
+    const audio = document.createElement('video')
     const deck: Deck = { audio, gain: 1, fade: 1, source: null }
 
     audio.preload = 'auto'
+    audio.playsInline = true
+    audio.disablePictureInPicture = true
+    this.host.appendChild(audio)
 
     // Chỉ deck ĐANG PHÁT được cập nhật trạng thái giao diện
     const on = (event: string, handle: () => void): void => {
@@ -274,6 +321,7 @@ class AudioService {
     on('playing', () => this.updateState('playing'))
     on('loadedmetadata', refresh)
     on('durationchange', refresh)
+    on('resize', refresh)
     on('seeked', refresh)
     on('timeupdate', () => {
       this.maybeCrossfade()
@@ -362,6 +410,7 @@ class AudioService {
     this.active = incoming
     this.standby = outgoing
     this.prepared = null
+    this.placeDecks()
 
     if (fadeSeconds > 0) {
       this.startFade(fadeSeconds * 1000)
@@ -454,6 +503,7 @@ class AudioService {
       error,
       currentTime: Number.isFinite(audio.currentTime) ? audio.currentTime : 0,
       duration: Number.isFinite(audio.duration) ? audio.duration : null,
+      videoWidth: audio.videoWidth,
 
       // Âm lượng NGƯỜI DÙNG đặt, không phải âm lượng thật của thẻ (đã nhân cân bằng / crossfade)
       volume: this.userVolume,

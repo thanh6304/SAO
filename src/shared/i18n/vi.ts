@@ -118,6 +118,7 @@ export const vi: Messages = {
     pauseSong: (title) => `Tạm dừng ${title}`,
     missingSong: (title) => `${title} — không tìm thấy file`,
     fileNotFound: 'Không tìm thấy file',
+    video: 'Video bài hát',
     likeSong: (title) => `Thêm ${title} vào Bài hát đã thích`,
     unlikeSong: (title) => `Bỏ ${title} khỏi Bài hát đã thích`,
     moreOptions: 'Tuỳ chọn khác',
@@ -194,7 +195,7 @@ export const vi: Messages = {
 
   dropOverlay: {
     title: 'Thả để nhập',
-    hint: 'File nhạc hoặc cả thư mục'
+    hint: 'File nhạc, video hoặc cả thư mục'
   },
 
   albums: {
@@ -344,6 +345,7 @@ export const vi: Messages = {
     fullScreen: 'Toàn màn hình',
     exitFullScreen: 'Thoát toàn màn hình',
     lyrics: 'Lời bài hát',
+    noPicture: 'Không hiện được hình của video này (codec hình chưa hỗ trợ). Chỉ phát được tiếng.',
     noLyrics: 'Không tìm thấy lời.',
     noLyricsHint: 'Đặt file .lrc cùng tên cạnh file nhạc, hoặc dùng file có nhúng lời.',
     loadingLyrics: 'Đang tải lời…',
@@ -420,7 +422,7 @@ export const vi: Messages = {
   system: {
     selectMusicFiles: 'Chọn file nhạc',
     selectMusicFolders: 'Chọn thư mục nhạc',
-    audioFiles: 'File âm thanh',
+    audioFiles: 'File nhạc và video',
     exportPlaylist: 'Xuất playlist',
     importPlaylist: 'Nhập playlist',
     m3uPlaylist: 'Playlist M3U',

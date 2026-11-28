@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
 
-import { isSupportedAudioFile } from './scanService'
+import { isSupportedMediaFile } from './scanService'
 
 // ========================================
 // MỞ FILE BẰNG APP
@@ -12,6 +12,6 @@ import { isSupportedAudioFile } from './scanService'
 export function extractAudioArgs(argv: readonly string[], workingDirectory: string): string[] {
   return argv
     .slice(1)
-    .filter((argument) => !argument.startsWith('-') && isSupportedAudioFile(argument))
+    .filter((argument) => !argument.startsWith('-') && isSupportedMediaFile(argument))
     .map((argument) => resolve(workingDirectory, argument))
 }

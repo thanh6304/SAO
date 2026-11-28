@@ -25,7 +25,8 @@ function toLibraryItem(song: LibrarySong): LibraryItem {
 
 // Bài cần tự tìm ảnh online: chưa có ảnh, chưa từng bị đánh dấu not-found, file còn tồn tại
 function needsArtworkLookup(song: LibraryItem): boolean {
-  return song.available && song.artworkLookup === 'pending'
+  // MV: tên file kiểu "... (Official MV)" và ảnh bìa album không hợp → không tìm online
+  return song.available && !song.hasVideo && song.artworkLookup === 'pending'
 }
 
 // Liệt kê tên file cho thông báo, tối đa vài file

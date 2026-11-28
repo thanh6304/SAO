@@ -1,12 +1,40 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
+import { useAudioValue } from '../hooks/useAudioValue'
 import { useLyrics } from '../hooks/useLyrics'
 import { useT } from '../hooks/useT'
+import { audioService } from '../services/audioService'
 import type { LibraryItem } from '../types'
 import { displayAlbum, displayArtist } from '../utils/library'
 import ArtworkThumb from './ArtworkThumb'
 import LyricsPanel from './LyricsPanel'
 import { CloseIcon, ExpandIcon } from './icons'
+
+// Hình MV: mượn thẻ <video> đang phát của audioService. Bấm = phát / tạm dừng, bấm đúp = toàn màn hình.
+function VideoView({ onDoubleClick }: { onDoubleClick: () => void }): React.JSX.Element {
+  const t = useT()
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  // Layout effect: trả thẻ video về chỗ cất NGAY trong lượt gỡ DOM, để nó không bị tạm dừng
+  useLayoutEffect(() => audioService.mountVideo(containerRef.current!), [])
+
+  // Đã nạp xong mà không có chiều rộng = codec hình không giải mã được (vd. H.265 trên vài máy)
+  const noPicture = useAudioValue((state) => state.duration !== null && state.videoWidth === 0)
+
+  const togglePlay = (): void => {
+    const { status } = audioService.getSnapshot()
+
+    if (status === 'playing') audioService.pause()
+    else void audioService.resume().catch((error) => console.error('Cannot resume video:', error))
+  }
+
+  return (
+    <div className="video-view">
+      <div ref={containerRef} className="video-view__frame" onClick={togglePlay} onDoubleClick={onDoubleClick} />
+      {noPicture && <p className="video-view__notice">{t.nowPlaying.noPicture}</p>}
+    </div>
+  )
+}
 
 // ========================================
 // MÀN HÌNH "ĐANG PHÁT"
@@ -50,10 +78,14 @@ function NowPlaying({ song, onClose }: NowPlayingProps): React.JSX.Element {
     }
   }, [onClose])
 
+  const isVideo = song?.hasVideo === true
+
+  // MV: chỉ khung này phủ màn hình. Bài thường: cả app (giữ thanh phát nhạc)
   const toggleFullScreen = (): void => {
+    const target = isVideo ? panelRef.current! : document.documentElement
     const action = document.fullscreenElement
       ? document.exitFullscreen()
-      : document.documentElement.requestFullscreen()
+      : target.requestFullscreen()
 
     action.catch((error) => console.error('Cannot toggle full screen:', error))
   }
@@ -61,7 +93,10 @@ function NowPlaying({ song, onClose }: NowPlayingProps): React.JSX.Element {
   const fullScreenLabel = fullScreen ? t.nowPlaying.exitFullScreen : t.nowPlaying.fullScreen
 
   return (
-    <div ref={panelRef} className="now-playing" role="region" aria-label={t.nowPlaying.title} tabIndex={-1}>
+    <div
+      ref={panelRef}
+      className={`now-playing${isVideo ? ' now-playing--video' : ''}${isVideo && lyrics ? ' has-lyrics' : ''}`}
+      role="region" aria-label={t.nowPlaying.title} tabIndex={-1}>
       <div className="now-playing__actions">
         <button
           type="button"
@@ -84,9 +119,13 @@ function NowPlaying({ song, onClose }: NowPlayingProps): React.JSX.Element {
       </div>
 
       <div className="now-playing__song">
-        <div className="now-playing__art">
-          <ArtworkThumb src={song?.artworkUrl ?? null} fluid />
-        </div>
+        {isVideo ? (
+          <VideoView onDoubleClick={toggleFullScreen} />
+        ) : (
+          <div className="now-playing__art">
+            <ArtworkThumb src={song?.artworkUrl ?? null} fluid />
+          </div>
+        )}
 
         <h2 className="now-playing__title">{song?.title ?? t.player.nothingPlaying}</h2>
 
@@ -96,7 +135,8 @@ function NowPlaying({ song, onClose }: NowPlayingProps): React.JSX.Element {
       </div>
 
       {/* key: đổi bài → khung lời bắt đầu lại từ đầu */}
-      <LyricsPanel key={song?.filePath ?? ''} lyrics={lyrics} />
+      {/* MV không có lời thì dành hết chỗ cho hình */}
+      {(!isVideo || lyrics) && <LyricsPanel key={song?.filePath ?? ''} lyrics={lyrics} />}
     </div>
   )
 }

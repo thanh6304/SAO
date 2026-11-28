@@ -9,9 +9,13 @@ import type { FileStamp, ScannedSong } from './libraryService'
 // 1. CONFIGURATION
 // ========================================
 
-export const SUPPORTED_AUDIO_EXTENSIONS = new Set([
-  '.mp3', '.wav', '.flac', '.aac', '.m4a', '.ogg'
+// Âm thanh + video (MV). Chromium phát được MP4 (H.264 / AAC) và WebM.
+export const SUPPORTED_MEDIA_EXTENSIONS = new Set([
+  '.mp3', '.wav', '.flac', '.aac', '.m4a', '.ogg', '.mp4', '.webm'
 ])
+
+// Video người dùng có thể tưởng là mở được → báo rõ lúc import thay vì lặng lẽ bỏ qua
+const UNSUPPORTED_VIDEO_EXTENSIONS = new Set(['.mkv', '.avi', '.wmv', '.mov', '.flv'])
 
 // Chặn trường hợp chọn nhầm cả ổ đĩa có hàng trăm nghìn file
 const MAX_FILES = 50_000
@@ -19,8 +23,8 @@ const MAX_FILES = 50_000
 // Số file đọc metadata cùng lúc — đủ nhanh mà không mở hàng nghìn file một lượt
 const READ_CONCURRENCY = 8
 
-export function isSupportedAudioFile(filePath: string): boolean {
-  return SUPPORTED_AUDIO_EXTENSIONS.has(extname(filePath).toLowerCase())
+export function isSupportedMediaFile(filePath: string): boolean {
+  return SUPPORTED_MEDIA_EXTENSIONS.has(extname(filePath).toLowerCase())
 }
 
 // ========================================
@@ -32,6 +36,9 @@ export interface FindResult {
 
   // Đường dẫn người dùng chọn nhưng không phải file nhạc / thư mục hợp lệ
   rejected: string[]
+
+  // Video định dạng chưa phát được
+  unsupported: string[]
 
   // Dừng sớm vì vượt MAX_FILES
   truncated: boolean
@@ -47,6 +54,7 @@ export async function findAudioFiles(
 
   const files: string[] = []
   const rejected: string[] = []
+  const unsupported: string[] = []
   let truncated = false
 
   const walk = async (directory: string): Promise<void> => {
@@ -73,7 +81,9 @@ export async function findAudioFiles(
 
       if (entry.isDirectory()) {
         await walk(fullPath)
-      } else if (entry.isFile() && isSupportedAudioFile(fullPath)) {
+      } else if (entry.isFile() && UNSUPPORTED_VIDEO_EXTENSIONS.has(extname(fullPath).toLowerCase())) {
+        unsupported.push(fullPath)
+      } else if (entry.isFile() && isSupportedMediaFile(fullPath)) {
         files.push(fullPath)
 
         if (files.length % 50 === 0) onProgress?.(files.length)
@@ -87,8 +97,10 @@ export async function findAudioFiles(
 
       if (stats.isDirectory()) {
         await walk(root)
-      } else if (stats.isFile() && isSupportedAudioFile(root)) {
+      } else if (stats.isFile() && isSupportedMediaFile(root)) {
         files.push(root)
+      } else if (stats.isFile() && UNSUPPORTED_VIDEO_EXTENSIONS.has(extname(root).toLowerCase())) {
+        unsupported.push(root)
       } else {
         rejected.push(root)
       }
@@ -99,7 +111,7 @@ export async function findAudioFiles(
 
   onProgress?.(files.length)
 
-  return { files, rejected, truncated }
+  return { files, rejected, unsupported, truncated }
 }
 
 // ========================================

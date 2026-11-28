@@ -98,6 +98,8 @@ export async function getSongMetadata(
     year: validYear(metadata.common.year),
     genre: cleanText(metadata.common.genres?.filter(Boolean).join(', ')),
 
+    hasVideo: metadata.format.hasVideo === true,
+
     trackGain: replayGain(metadata.common.replayGainTrackGain?.dB),
     albumGain: replayGain(metadata.common.replayGainAlbumGain?.dB),
 
