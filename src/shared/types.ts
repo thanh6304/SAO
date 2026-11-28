@@ -55,3 +55,24 @@ export type ArtworkLookupResult =
   | { status: 'matched'; option: ArtworkOption }
   | { status: 'multiple'; options: ArtworkOption[] }
   | { status: 'not-found' }
+
+// ========================================
+// 3. LIBRARY
+// ========================================
+
+// Trạng thái ảnh bìa được LƯU LẠI giữa các lần mở app
+// - done:      đã có ảnh (nhúng hoặc online)
+// - pending:   chưa có ảnh, nên tìm online
+// - not-found: đã tìm / người dùng từ chối — không tự tìm lại
+export type ArtworkStatus = 'done' | 'pending' | 'not-found'
+
+// Một bài trong thư viện, do main process quản lý
+export interface LibrarySong extends SongMetadata {
+  artworkStatus: ArtworkStatus
+
+  // File còn tồn tại trên ổ đĩa hay không (ổ ngoài bị rút, file bị xoá...)
+  available: boolean
+
+  // Thời điểm thêm vào thư viện (epoch ms)
+  addedAt: number
+}

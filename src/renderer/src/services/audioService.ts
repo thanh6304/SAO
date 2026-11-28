@@ -88,6 +88,14 @@ class AudioService {
     this.audio.pause()
   }
 
+  /** Stops playback and unloads the current source. */
+  stop(): void {
+    this.audio.pause()
+    this.audio.removeAttribute('src')
+    this.audio.load()
+    this.updateState('idle')
+  }
+
   async resume(): Promise<void> {
     if (!this.audio.src) {
       throw new Error('No audio source is loaded')

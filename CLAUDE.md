@@ -56,7 +56,8 @@ src/
 │       ├── metadataService.ts         # đọc tag + ảnh nhúng qua music-metadata
 │       ├── onlineArtworkService.ts    # MusicBrainz + Cover Art Archive: HTTP, rate limit, tải ảnh
 │       ├── artworkMatchingService.ts  # chấm điểm & chọn candidate (pure functions)
-│       └── artworkLookupService.ts    # điều phối: tìm → chấm điểm → tải ảnh → ArtworkLookupResult
+│       ├── artworkLookupService.ts    # điều phối: tìm → chấm điểm → tải ảnh → ArtworkLookupResult
+│       └── libraryService.ts          # thư viện: library.json + cache ảnh, nguồn sự thật duy nhất
 ├── shared/
 │   └── types.ts                 # type dùng chung main/preload/renderer — CHỈ type, không runtime
 ├── preload/
@@ -106,9 +107,14 @@ dialog.showOpenDialog
 Các bất biến (invariant) phải giữ:
 - `contextIsolation: true`, `nodeIntegration` tắt (mặc định).
 - Mọi IPC handler **phải validate input** trước khi dùng. Không tin renderer.
-- Phát nhạc chỉ qua whitelist `authorizedAudioFiles`. Muốn restore library sau khi khởi
-  động lại app thì phải **chủ động add lại** path đã lưu vào whitelist — không được bỏ
-  bước kiểm tra.
+- Phát nhạc chỉ qua whitelist `authorizedAudioFiles`. Chỉ hai nguồn được phép đưa path vào
+  whitelist (`authorizeAudioFile`): dialog chọn file, và `library.json` do **main tự ghi**.
+- **Main sở hữu thư viện.** Renderer không bao giờ gửi danh sách bài / đường dẫn mới lên để
+  lưu — chỉ gọi `library:import` (main mở dialog) hoặc thao tác trên bài đã có
+  (`assertLibraryPath`). Nếu renderer ghi được vào `library.json`, nó có thể chèn đường dẫn
+  tuỳ ý để lần khởi động sau được tự cấp quyền.
+- Dữ liệu đọc từ `library.json` coi như không tin cậy (file có thể bị sửa tay):
+  `parseStoredSong` kiểm tra từng field, `artworkFile` phải khớp `<sha1>.<ext>`.
 - `webContents.setWindowOpenHandler` chặn mọi cửa sổ mới, link ngoài mở bằng
   `shell.openExternal`.
 - Giữ CSP chặt trong [src/renderer/index.html](src/renderer/index.html):
@@ -158,11 +164,21 @@ hãy viết tiếp theo đúng nhịp đó:
 - Mọi IPC nhận `filePath` đều đi qua whitelist (`music:get-metadata` trước đây thì không).
 - `npm run typecheck` sạch, `npm run lint` 0 error.
 
+- **Thư viện được lưu** (Phase 2): `userData/library.json` + `userData/artwork/<sha1>.<ext>`.
+  Mở app là thấy lại thư viện; bài có file bị mất hiện mờ + "File not found", bị bỏ qua khi
+  next/prev/auto-next. Nút "Remove" xoá khỏi thư viện (không xoá file trên ổ đĩa).
+  Kết quả tìm ảnh (`matched`, `not-found`, người dùng chọn / từ chối) được lưu lại — bài
+  `pending` hoặc lỗi mạng sẽ được tìm tiếp ở lần mở app sau.
+- IPC hiện có: `library:get | import | remove | set-artwork | reject-artwork`,
+  `music:get-audio-source | match-artwork`, `system:ping`.
+
 ### Bug / nợ kỹ thuật còn lại
-1. **Rò rỉ bộ nhớ:** `audioSources` sinh UUID mới mỗi lần phát và không bao giờ xoá;
-   `authorizedAudioFiles` cũng chỉ phình lên. Cần revoke token khi đổi bài.
-2. **Không có persistence.** Đóng app là mất toàn bộ library, phải import lại từ đầu.
-3. `App.tsx` ~470 dòng, 100% inline style, chưa tách component.
+1. ~~Rò rỉ `audioSources`~~ — đã sửa: cấp token mới thì xoá token cũ; xoá bài thì thu hồi
+   quyền + token.
+2. Toàn bộ ảnh bìa được gửi sang renderer dạng base64 lúc mở app. Ổn với vài trăm bài; với
+   thư viện hàng nghìn bài nên chuyển sang custom protocol `sao-artwork://<hash>`
+   (thêm vào `img-src` của CSP — đây là scheme nội bộ, không phải nới cho https).
+3. `App.tsx` ~600 dòng, 100% inline style, chưa tách component.
 4. Chưa có test tự động.
 5. **~420 warning Prettier.** Code cũ chưa từng được format, và một phần house style
    (break mỗi argument một dòng) mâu thuẫn với Prettier. Chưa quyết định: chạy
@@ -197,7 +213,10 @@ hãy viết tiếp theo đúng nhịp đó:
 - [x] Xoá `components/Versions.tsx`, sửa `<title>` thành "SAO Music Player"
 - [x] Viết lại README theo đúng dự án
 
-### Phase 1 — Hoàn thiện artwork matching ✅
+### Phase 1 — Hoàn thiện artwork matching ✅ (TẠM DỪNG phát triển thêm — 2026-11-28)
+
+> Theo yêu cầu: không phát triển thêm tính năng tìm ảnh online cho tới khi được mở lại.
+> Chỉ được sửa phần này khi cần tích hợp với tính năng khác (vd. lưu kết quả vào library).
 - [x] `fetchCoverArt()` — tải ảnh ở main, trả data URL (release → fallback release-group)
 - [x] Candidate lấy `releaseId` + `releaseGroupId` thẳng từ search result
 - [x] IPC `music:match-artwork(filePath)` → `artworkLookupService.lookupArtwork()`
@@ -206,12 +225,14 @@ hãy viết tiếp theo đúng nhịp đó:
 - [x] Retry 503, timeout, escape `"` trong query, boost album + duration
 - [ ] **Kiểm tra tay trên UI** với thư viện nhạc thật (picker, retry, chọn / từ chối)
 
-### Phase 2 — Persistence
-- [ ] Lưu library vào `app.getPath('userData')/library.json`
-- [ ] Khi khởi động: load lại, kiểm tra file còn tồn tại, add path vào
-      `authorizedAudioFiles` (xem mục 4 — bắt buộc, nếu không sẽ không phát được)
-- [ ] Cache ảnh bìa ra file riêng trong userData, **không** nhét base64 vào JSON
-- [ ] Xoá bài khỏi library; dọn cache ảnh mồ côi
+### Phase 2 — Persistence ✅
+- [x] Lưu library vào `app.getPath('userData')/library.json` (ghi atomic: file tạm → rename,
+      hàng đợi ghi nối tiếp; file hỏng được đổi tên `.corrupt-<ts>` rồi bắt đầu trống)
+- [x] Khi khởi động: load lại, kiểm tra file còn tồn tại, add path vào `authorizedAudioFiles`
+- [x] Cache ảnh bìa ra file riêng theo hash nội dung, **không** nhét base64 vào JSON
+- [x] Xoá bài khỏi library; dọn cache ảnh mồ côi
+- [x] Lưu kết quả tìm ảnh online / lựa chọn của người dùng
+- [ ] **Kiểm tra tay trên UI**: import → đóng app → mở lại; đổi tên 1 file rồi mở lại
 
 ### Phase 3 — Refactor UI
 - [ ] Tách `App.tsx` thành `PlayerBar`, `SongList`, `SongRow`, `ArtworkPicker`,
@@ -230,7 +251,7 @@ hãy viết tiếp theo đúng nhịp đó:
 
 ### Phase 5 — Chất lượng & phát hành
 - [ ] Vitest cho `artworkMatchingService` (pure function, chỗ đáng test nhất)
-- [ ] Fix revoke `audioSources` khi đổi bài (Bug #1 mục 6)
+- [x] Fix revoke `audioSources` khi đổi bài
 - [ ] Icon + branding thật, sửa `appId` / `productName` trong `electron-builder.yml`
       (đang là `com.electron.app` / `music-app` mặc định)
 - [ ] Test `npm run build:win` ra installer chạy được

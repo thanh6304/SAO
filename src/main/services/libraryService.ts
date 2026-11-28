@@ -1,0 +1,505 @@
+
+import { app } from 'electron'
+import { createHash } from 'node:crypto'
+import { promises as fs } from 'node:fs'
+import { join } from 'node:path'
+
+import type {
+  ArtworkSource,
+  ArtworkStatus,
+  LibrarySong,
+  SongMetadata
+} from '../../shared/types'
+
+// ========================================
+// 1. STORAGE LAYOUT
+// ========================================
+//
+// userData/
+// ├── library.json          danh sách bài + metadata (KHÔNG chứa ảnh)
+// └── artwork/<sha1>.jpg    ảnh bìa, đặt tên theo hash nội dung
+//
+// Ảnh tách khỏi JSON: base64 nhét vào JSON làm file phình rất nhanh.
+// Đặt tên theo hash: cả album dùng chung một ảnh chỉ lưu một file.
+
+const LIBRARY_VERSION = 1
+
+// Giới hạn ảnh lưu vào cache
+const MAX_ARTWORK_BYTES = 5 * 1024 * 1024
+
+const ARTWORK_EXTENSIONS: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif'
+}
+
+const EXTENSION_TYPES: Record<string, string> = Object.fromEntries(
+  Object.entries(ARTWORK_EXTENSIONS).map(([type, extension]) => [extension, type])
+)
+
+// Tên file ảnh hợp lệ — chặn path traversal nếu library.json bị sửa tay
+const ARTWORK_FILE_PATTERN = /^[0-9a-f]{40}\.(jpg|png|webp|gif)$/
+
+function getLibraryPath(): string {
+  return join(app.getPath('userData'), 'library.json')
+}
+
+function getArtworkDir(): string {
+  return join(app.getPath('userData'), 'artwork')
+}
+
+// ========================================
+// 2. STORED DATA
+// ========================================
+
+// Dạng lưu trên đĩa của một bài
+export interface StoredSong {
+  filePath: string
+  fileName: string
+  title: string
+  artist: string
+  album: string
+  duration: number | null
+  format: string
+
+  artworkSource: ArtworkSource
+  artworkFile: string | null
+  artworkStatus: ArtworkStatus
+
+  addedAt: number
+}
+
+interface LibraryFile {
+  version: number
+  songs: StoredSong[]
+}
+
+// Thư viện trong bộ nhớ — nguồn sự thật duy nhất
+let songs: StoredSong[] = []
+
+// ========================================
+// 3. VALIDATION
+// ========================================
+
+function isString(value: unknown): value is string {
+  return typeof value === 'string'
+}
+
+// Kiểm tra từng bài đọc từ JSON — file có thể bị hỏng hoặc sửa tay
+function parseStoredSong(value: unknown): StoredSong | null {
+
+  if (!value || typeof value !== 'object') {
+    return null
+  }
+
+  const song = value as Record<string, unknown>
+
+  if (
+    !isString(song.filePath) ||
+    !isString(song.fileName) ||
+    !isString(song.title) ||
+    !isString(song.artist) ||
+    !isString(song.album) ||
+    !isString(song.format)
+  ) {
+    return null
+  }
+
+  const duration =
+    typeof song.duration === 'number' && Number.isFinite(song.duration)
+      ? song.duration
+      : null
+
+  const artworkFile =
+    isString(song.artworkFile) && ARTWORK_FILE_PATTERN.test(song.artworkFile)
+      ? song.artworkFile
+      : null
+
+  const artworkSource: ArtworkSource =
+    artworkFile && (song.artworkSource === 'embedded' || song.artworkSource === 'online')
+      ? song.artworkSource
+      : 'none'
+
+  const artworkStatus: ArtworkStatus = artworkFile
+    ? 'done'
+    : song.artworkStatus === 'not-found'
+      ? 'not-found'
+      : 'pending'
+
+  return {
+    filePath: song.filePath,
+    fileName: song.fileName,
+    title: song.title,
+    artist: song.artist,
+    album: song.album,
+    duration,
+    format: song.format,
+
+    artworkSource,
+    artworkFile,
+    artworkStatus,
+
+    addedAt: typeof song.addedAt === 'number' ? song.addedAt : Date.now()
+  }
+}
+
+// ========================================
+// 4. ARTWORK CACHE
+// ========================================
+
+interface ParsedImage {
+  mimeType: string
+  data: Buffer
+}
+
+// Tách data URL thành MIME type + dữ liệu, chỉ nhận định dạng ảnh cho phép
+export function parseImageDataUrl(dataUrl: string): ParsedImage | null {
+
+  const match = /^data:(image\/[a-z+.-]+);base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl)
+
+  if (!match) {
+    return null
+  }
+
+  // music-metadata đôi khi trả "image/jpg"
+  const mimeType = match[1] === 'image/jpg'
+    ? 'image/jpeg'
+    : match[1]
+
+  if (!ARTWORK_EXTENSIONS[mimeType]) {
+    return null
+  }
+
+  const data = Buffer.from(match[2], 'base64')
+
+  if (data.byteLength === 0 || data.byteLength > MAX_ARTWORK_BYTES) {
+    return null
+  }
+
+  return { mimeType, data }
+}
+
+// Ghi ảnh vào cache, trả về tên file (đã tồn tại thì không ghi lại)
+async function saveArtwork(dataUrl: string): Promise<string | null> {
+
+  const image = parseImageDataUrl(dataUrl)
+
+  if (!image) {
+    return null
+  }
+
+  const hash = createHash('sha1').update(image.data).digest('hex')
+  const fileName = `${hash}.${ARTWORK_EXTENSIONS[image.mimeType]}`
+  const filePath = join(getArtworkDir(), fileName)
+
+  try {
+    await fs.access(filePath)
+  } catch {
+    await fs.mkdir(getArtworkDir(), { recursive: true })
+    await fs.writeFile(filePath, image.data)
+  }
+
+  return fileName
+}
+
+// Đọc ảnh từ cache thành data URL
+async function readArtwork(fileName: string): Promise<string | null> {
+
+  const extension = fileName.split('.').pop() ?? ''
+  const mimeType = EXTENSION_TYPES[extension]
+
+  if (!mimeType || !ARTWORK_FILE_PATTERN.test(fileName)) {
+    return null
+  }
+
+  try {
+    const data = await fs.readFile(join(getArtworkDir(), fileName))
+
+    return `data:${mimeType};base64,${data.toString('base64')}`
+  } catch {
+    // File ảnh bị xoá khỏi cache → coi như chưa có ảnh
+    return null
+  }
+}
+
+// Xoá ảnh không còn bài nào dùng
+async function removeOrphanArtwork(fileNames: Iterable<string>): Promise<void> {
+
+  const inUse = new Set(
+    songs
+      .map((song) => song.artworkFile)
+      .filter((fileName): fileName is string => fileName !== null)
+  )
+
+  for (const fileName of fileNames) {
+    if (inUse.has(fileName) || !ARTWORK_FILE_PATTERN.test(fileName)) {
+      continue
+    }
+
+    await fs.rm(join(getArtworkDir(), fileName), { force: true })
+  }
+}
+
+// ========================================
+// 5. PERSISTENCE
+// ========================================
+
+// Hàng đợi ghi: các lần lưu chạy nối tiếp, không ghi chồng lên nhau
+let writeQueue: Promise<void> = Promise.resolve()
+
+// Ghi an toàn: ghi ra file tạm rồi rename
+// Nếu app crash giữa chừng, library.json cũ vẫn còn nguyên
+function persist(): Promise<void> {
+
+  const snapshot: LibraryFile = {
+    version: LIBRARY_VERSION,
+    songs: songs.map((song) => ({ ...song }))
+  }
+
+  const write = writeQueue.then(async () => {
+    const libraryPath = getLibraryPath()
+    const tempPath = `${libraryPath}.tmp`
+
+    await fs.mkdir(app.getPath('userData'), { recursive: true })
+    await fs.writeFile(tempPath, JSON.stringify(snapshot, null, 2), 'utf8')
+    await fs.rename(tempPath, libraryPath)
+  })
+
+  writeQueue = write.catch((error) => {
+    console.error('Failed to save library:', error)
+  })
+
+  return write
+}
+
+// Đọc thư viện khi khởi động app
+export async function initLibrary(): Promise<void> {
+
+  const libraryPath = getLibraryPath()
+
+  let raw: string
+
+  try {
+    raw = await fs.readFile(libraryPath, 'utf8')
+  } catch {
+    // Lần chạy đầu tiên: chưa có file
+    songs = []
+    return
+  }
+
+  try {
+    const data = JSON.parse(raw) as Partial<LibraryFile>
+
+    const parsed = Array.isArray(data.songs)
+      ? data.songs.map(parseStoredSong)
+      : []
+
+    // Bỏ bài hỏng và bài trùng đường dẫn
+    const seen = new Set<string>()
+
+    songs = parsed.filter((song): song is StoredSong => {
+      if (!song || seen.has(song.filePath)) return false
+
+      seen.add(song.filePath)
+      return true
+    })
+
+  } catch (error) {
+
+    // File hỏng: giữ bản sao để không mất dữ liệu, rồi bắt đầu thư viện trống
+    const backupPath = `${libraryPath}.corrupt-${Date.now()}`
+
+    console.error(`Library file is corrupt, moved to ${backupPath}:`, error)
+
+    await fs.rename(libraryPath, backupPath).catch(() => undefined)
+    songs = []
+  }
+}
+
+// ========================================
+// 6. QUERIES
+// ========================================
+
+export function getStoredFilePaths(): string[] {
+  return songs.map((song) => song.filePath)
+}
+
+export function hasSong(filePath: string): boolean {
+  return songs.some((song) => song.filePath === filePath)
+}
+
+// Chuyển dữ liệu lưu trữ thành dạng gửi cho renderer
+export async function toLibrarySongs(
+  storedSongs: StoredSong[],
+  isAvailable: (filePath: string) => boolean
+): Promise<LibrarySong[]> {
+
+  // Mỗi file ảnh chỉ đọc một lần dù nhiều bài dùng chung
+  const artworkCache = new Map<string, Promise<string | null>>()
+
+  return Promise.all(
+    storedSongs.map(async (song) => {
+
+      let artworkDataUrl: string | null = null
+
+      if (song.artworkFile) {
+        if (!artworkCache.has(song.artworkFile)) {
+          artworkCache.set(song.artworkFile, readArtwork(song.artworkFile))
+        }
+
+        artworkDataUrl = await artworkCache.get(song.artworkFile)!
+      }
+
+      const hasArtwork = artworkDataUrl !== null
+
+      return {
+        filePath: song.filePath,
+        fileName: song.fileName,
+        title: song.title,
+        artist: song.artist,
+        album: song.album,
+        duration: song.duration,
+        format: song.format,
+
+        artworkDataUrl,
+        artworkSource: hasArtwork ? song.artworkSource : 'none',
+        artworkStatus: hasArtwork
+          ? 'done'
+          : song.artworkStatus === 'not-found' ? 'not-found' : 'pending',
+
+        available: isAvailable(song.filePath),
+        addedAt: song.addedAt
+      }
+    })
+  )
+}
+
+export async function getLibrarySongs(
+  isAvailable: (filePath: string) => boolean
+): Promise<LibrarySong[]> {
+  return toLibrarySongs(songs, isAvailable)
+}
+
+// ========================================
+// 7. MUTATIONS
+// ========================================
+
+// Thêm bài mới, bỏ qua bài đã có. Trả về những bài thực sự được thêm.
+export async function addSongs(
+  metadataList: SongMetadata[]
+): Promise<StoredSong[]> {
+
+  const added: StoredSong[] = []
+
+  for (const metadata of metadataList) {
+
+    if (hasSong(metadata.filePath) || added.some((song) => song.filePath === metadata.filePath)) {
+      continue
+    }
+
+    // Ảnh nhúng cũng lưu vào cache, để lần sau không phải đọc lại file nhạc
+    const artworkFile = metadata.artworkDataUrl
+      ? await saveArtwork(metadata.artworkDataUrl)
+      : null
+
+    added.push({
+      filePath: metadata.filePath,
+      fileName: metadata.fileName,
+      title: metadata.title,
+      artist: metadata.artist,
+      album: metadata.album,
+      duration: metadata.duration,
+      format: metadata.format,
+
+      artworkSource: artworkFile ? metadata.artworkSource : 'none',
+      artworkFile,
+      artworkStatus: artworkFile ? 'done' : 'pending',
+
+      addedAt: Date.now()
+    })
+  }
+
+  if (added.length > 0) {
+    songs = [...songs, ...added]
+    await persist()
+  }
+
+  return added
+}
+
+// Gán ảnh bìa cho một bài
+export async function setSongArtwork(
+  filePath: string,
+  dataUrl: string,
+  source: ArtworkSource
+): Promise<boolean> {
+
+  const song = songs.find((item) => item.filePath === filePath)
+
+  if (!song) {
+    return false
+  }
+
+  const artworkFile = await saveArtwork(dataUrl)
+
+  if (!artworkFile) {
+    return false
+  }
+
+  const previousFile = song.artworkFile
+
+  song.artworkFile = artworkFile
+  song.artworkSource = source
+  song.artworkStatus = 'done'
+
+  await persist()
+
+  if (previousFile && previousFile !== artworkFile) {
+    await removeOrphanArtwork([previousFile])
+  }
+
+  return true
+}
+
+// Ghi nhận không có ảnh (không tìm thấy hoặc người dùng từ chối)
+export async function markArtworkNotFound(
+  filePath: string
+): Promise<void> {
+
+  const song = songs.find((item) => item.filePath === filePath)
+
+  if (!song || song.artworkFile) {
+    return
+  }
+
+  song.artworkStatus = 'not-found'
+
+  await persist()
+}
+
+// Xoá bài khỏi thư viện (KHÔNG xoá file nhạc trên ổ đĩa)
+export async function removeSongs(
+  filePaths: string[]
+): Promise<string[]> {
+
+  const targets = new Set(filePaths)
+
+  const removed = songs.filter((song) => targets.has(song.filePath))
+
+  if (removed.length === 0) {
+    return []
+  }
+
+  songs = songs.filter((song) => !targets.has(song.filePath))
+
+  await persist()
+
+  await removeOrphanArtwork(
+    removed
+      .map((song) => song.artworkFile)
+      .filter((fileName): fileName is string => fileName !== null)
+  )
+
+  return removed.map((song) => song.filePath)
+}

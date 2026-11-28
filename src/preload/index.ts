@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 
-import type { ArtworkLookupResult, SongMetadata } from '../shared/types'
+import type { ArtworkLookupResult, LibrarySong } from '../shared/types'
 
 // Custom APIs for renderer
 const api = {
@@ -9,13 +9,24 @@ const api = {
     ping: (): Promise<string> => ipcRenderer.invoke('system:ping')
   },
 
+  library: {
+    get: (): Promise<LibrarySong[]> =>
+      ipcRenderer.invoke('library:get'),
+
+    import: (): Promise<LibrarySong[]> =>
+      ipcRenderer.invoke('library:import'),
+
+    remove: (filePaths: string[]): Promise<string[]> =>
+      ipcRenderer.invoke('library:remove', filePaths),
+
+    setArtwork: (filePath: string, artworkDataUrl: string): Promise<void> =>
+      ipcRenderer.invoke('library:set-artwork', filePath, artworkDataUrl),
+
+    rejectArtwork: (filePath: string): Promise<void> =>
+      ipcRenderer.invoke('library:reject-artwork', filePath)
+  },
+
   music: {
-    openFiles: (): Promise<string[]> =>
-      ipcRenderer.invoke('music:open-files'),
-
-    getMetadata: (filePath: string): Promise<SongMetadata> =>
-      ipcRenderer.invoke('music:get-metadata', filePath),
-
     getAudioSource: (filePath: string): Promise<string> =>
       ipcRenderer.invoke('music:get-audio-source', filePath),
 

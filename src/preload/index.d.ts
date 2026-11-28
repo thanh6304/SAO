@@ -1,13 +1,19 @@
-import type { ArtworkLookupResult, SongMetadata } from '../shared/types'
+import type { ArtworkLookupResult, LibrarySong } from '../shared/types'
 
 interface SAOApi {
   system: {
     ping: () => Promise<string>
   }
 
+  library: {
+    get: () => Promise<LibrarySong[]>
+    import: () => Promise<LibrarySong[]>
+    remove: (filePaths: string[]) => Promise<string[]>
+    setArtwork: (filePath: string, artworkDataUrl: string) => Promise<void>
+    rejectArtwork: (filePath: string) => Promise<void>
+  }
+
   music: {
-    openFiles: () => Promise<string[]>
-    getMetadata: (filePath: string) => Promise<SongMetadata>
     getAudioSource: (filePath: string) => Promise<string>
     matchArtwork: (filePath: string) => Promise<ArtworkLookupResult>
   }

@@ -21,9 +21,21 @@ import {
 import icon from '../../resources/icon.png?asset'
 
 // Services
-import { getSongMetadata } from './services/metadataService'
+import { getSongMetadata, type SongMetadata } from './services/metadataService'
 
 import { lookupArtwork } from './services/artworkLookupService'
+
+import {
+  addSongs,
+  getLibrarySongs,
+  getStoredFilePaths,
+  hasSong,
+  initLibrary,
+  markArtworkNotFound,
+  removeSongs,
+  setSongArtwork,
+  toLibrarySongs
+} from './services/libraryService'
 
 const supportedAudioExtensions = new Set([
   '.mp3', '.wav', '.flac', '.aac', '.m4a', '.ogg'
@@ -72,6 +84,51 @@ async function getAuthorizedAudioPath(filePath: string): Promise<string> {
   return realPath
 }
 
+// Cấp quyền phát cho một file — chỉ gọi với đường dẫn người dùng đã chọn qua dialog
+// hoặc đường dẫn main tự lưu trong library.json. KHÔNG gọi với dữ liệu từ renderer.
+async function authorizeAudioFile(filePath: string): Promise<string | null> {
+  try {
+    const realPath = await fs.realpath(filePath)
+    const stats = await fs.stat(realPath)
+
+    if (!stats.isFile() || !supportedAudioExtensions.has(extname(realPath).toLowerCase())) {
+      return null
+    }
+
+    authorizedAudioFiles.add(realPath)
+    return realPath
+  } catch {
+    // File không còn tồn tại / ổ đĩa bị rút
+    return null
+  }
+}
+
+// Kiểm tra lại toàn bộ file trong thư viện, cấp quyền cho file còn tồn tại
+async function authorizeLibraryFiles(): Promise<Set<string>> {
+  const available = new Set<string>()
+
+  await Promise.all(
+    getStoredFilePaths().map(async (filePath) => {
+      const realPath = await authorizeAudioFile(filePath)
+
+      if (realPath === filePath) {
+        available.add(filePath)
+      }
+    })
+  )
+
+  return available
+}
+
+// Renderer chỉ được thao tác trên bài đã có trong thư viện
+function assertLibraryPath(filePath: unknown): string {
+  if (typeof filePath !== 'string' || !hasSong(filePath)) {
+    throw new Error('Song is not in the library')
+  }
+
+  return filePath
+}
+
 
 // ========================================
 // CREATE MAIN WINDOW
@@ -115,9 +172,12 @@ function createWindow(): void {
 // APP INITIALIZATION
 // ========================================
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
 
   electronApp.setAppUserModelId('com.electron')
+
+  // Đọc thư viện đã lưu trước khi mở cửa sổ
+  await initLibrary()
 
   protocol.handle('sao-audio', async (request) => {
     const token = new URL(request.url).hostname
@@ -216,10 +276,20 @@ app.whenReady().then(() => {
 
 
   // ========================================
-  // IPC: OPEN LOCAL MUSIC FILES
+  // IPC: LIBRARY
   // ========================================
 
-  ipcMain.handle('music:open-files', async () => {
+  // Toàn bộ thư viện, kèm trạng thái file còn tồn tại hay không
+  ipcMain.handle('library:get', async () => {
+
+    const available = await authorizeLibraryFiles()
+
+    return await getLibrarySongs((filePath) => available.has(filePath))
+  })
+
+  // Chọn file qua dialog → đọc metadata → thêm vào thư viện
+  // Trả về những bài MỚI được thêm (bài đã có thì bỏ qua)
+  ipcMain.handle('library:import', async () => {
 
     const result = await dialog.showOpenDialog({
       title: 'Select Music Files',
@@ -248,44 +318,92 @@ app.whenReady().then(() => {
       return []
     }
 
-    const files = await Promise.all(
-      result.filePaths.map(async (filePath) => {
-        const realPath = await fs.realpath(filePath)
-        const stats = await fs.stat(realPath)
+    // 1. Cấp quyền cho file người dùng vừa chọn
+    const authorizedPaths = (
+      await Promise.all(result.filePaths.map(authorizeAudioFile))
+    ).filter((filePath): filePath is string => filePath !== null)
 
-        if (!stats.isFile() || !supportedAudioExtensions.has(extname(realPath).toLowerCase())) {
-          throw new Error('Invalid audio file selected')
-        }
-
-        authorizedAudioFiles.add(realPath)
-        return realPath
-      })
+    // 2. Đọc metadata — một file hỏng không làm hỏng cả lượt import
+    const metadataResults = await Promise.allSettled(
+      authorizedPaths
+        .filter((filePath) => !hasSong(filePath))
+        .map((filePath) => getSongMetadata(filePath))
     )
 
-    return files
+    const metadataList = metadataResults.flatMap((item): SongMetadata[] => {
+      if (item.status === 'fulfilled') {
+        return [item.value]
+      }
+
+      console.error('Cannot read metadata:', item.reason)
+      return []
+    })
+
+    // 3. Lưu vào thư viện
+    const added = await addSongs(metadataList)
+
+    return await toLibrarySongs(added, () => true)
+  })
+
+  // Xoá bài khỏi thư viện — file nhạc trên ổ đĩa KHÔNG bị xoá
+  ipcMain.handle('library:remove', async (_, filePaths: unknown) => {
+
+    if (!Array.isArray(filePaths) || !filePaths.every((item) => typeof item === 'string')) {
+      throw new Error('Invalid file list')
+    }
+
+    const removed = await removeSongs(filePaths)
+
+    // Thu hồi quyền phát và token đang trỏ tới các file đã xoá
+    for (const filePath of removed) {
+      authorizedAudioFiles.delete(filePath)
+
+      for (const [token, sourcePath] of audioSources) {
+        if (sourcePath === filePath) {
+          audioSources.delete(token)
+        }
+      }
+    }
+
+    return removed
+  })
+
+  // Người dùng chọn một ảnh bìa trong ArtworkPicker
+  ipcMain.handle('library:set-artwork', async (_, filePath: unknown, dataUrl: unknown) => {
+
+    const songPath = assertLibraryPath(filePath)
+
+    if (typeof dataUrl !== 'string') {
+      throw new Error('Invalid artwork')
+    }
+
+    // setSongArtwork tự kiểm tra định dạng + kích thước ảnh
+    const saved = await setSongArtwork(songPath, dataUrl, 'online')
+
+    if (!saved) {
+      throw new Error('Artwork could not be saved')
+    }
+  })
+
+  // Người dùng từ chối mọi ảnh gợi ý → không tự tìm lại nữa
+  ipcMain.handle('library:reject-artwork', async (_, filePath: unknown) => {
+
+    await markArtworkNotFound(assertLibraryPath(filePath))
   })
 
 
   // ========================================
-  // IPC: GET MUSIC METADATA
+  // IPC: PLAYBACK
   // ========================================
-
-  ipcMain.handle(
-    'music:get-metadata',
-    async (_, filePath: string) => {
-
-      // Chỉ đọc file đã được người dùng chọn qua dialog
-      const authorizedPath = await getAuthorizedAudioPath(filePath)
-
-      return await getSongMetadata(authorizedPath)
-    }
-  )
 
   // Renderer receives an opaque internal URL instead of direct file:// access.
   ipcMain.handle('music:get-audio-source', async (_, filePath: string) => {
     const authorizedPath = await getAuthorizedAudioPath(filePath)
     const token = randomUUID()
 
+    // App chỉ có một thẻ <audio>: cấp token mới thì token cũ hết hiệu lực
+    // (trước đây Map này chỉ phình lên mãi)
+    audioSources.clear()
     audioSources.set(token, authorizedPath)
 
     return `sao-audio://${token}`
@@ -307,7 +425,19 @@ app.whenReady().then(() => {
       const song = await getSongMetadata(authorizedPath)
 
       // 3. MusicBrainz → chấm điểm → tải ảnh
-      return await lookupArtwork(song)
+      const result = await lookupArtwork(song)
+
+      // 4. Lưu kết quả chắc chắn vào thư viện
+      // ('multiple' chờ người dùng chọn qua library:set-artwork / library:reject-artwork)
+      if (hasSong(authorizedPath)) {
+        if (result.status === 'matched') {
+          await setSongArtwork(authorizedPath, result.option.artworkDataUrl, 'online')
+        } else if (result.status === 'not-found') {
+          await markArtworkNotFound(authorizedPath)
+        }
+      }
+
+      return result
     }
   )
 
