@@ -14,7 +14,7 @@ metadata, tự tìm ảnh bìa còn thiếu từ Internet, rồi phát nhạc.
 
 **Nguyên tắc định hướng — đọc kỹ, đây là thứ quyết định mọi design decision:**
 
-1. **Offline-first.** Nhạc luôn nằm trên máy người dùng. Internet chỉ dùng để *làm giàu*
+1. **Offline-first.** Nhạc luôn nằm trên máy người dùng. Internet chỉ dùng để _làm giàu_
    metadata (ảnh bìa, tên album), không bao giờ là điều kiện để phát nhạc được.
 2. **Renderer không bao giờ thấy đường dẫn file thật.** Đây là ràng buộc bảo mật cốt lõi
    đã được implement, không được phá vỡ. Xem mục 4.
@@ -29,18 +29,19 @@ metadata, tự tìm ảnh bìa còn thiếu từ Internet, rồi phát nhạc.
 
 ## 2. Stack & lệnh
 
-| | |
-|---|---|
-| Runtime | Electron 44, Node 24 types |
-| UI | React 19 + TypeScript 5.9 |
-| Build | electron-vite 6 (Vite 8), electron-builder 26 |
-| Metadata | `music-metadata` v13 |
+|          |                                               |
+| -------- | --------------------------------------------- |
+| Runtime  | Electron 44, Node 24 types                    |
+| UI       | React 19 + TypeScript 5.9                     |
+| Build    | electron-vite 6 (Vite 8), electron-builder 26 |
+| Metadata | `music-metadata` v13                          |
 
 ```bash
 npm run dev          # chạy dev (hot reload renderer + restart main)
 npm run typecheck    # BẮT BUỘC chạy trước khi báo task xong (node + web)
-npm run lint         # eslint
-npm run format       # prettier
+npm run lint         # eslint (gồm cả house style cho TS/TSX)
+npm run lint:fix     # tự sửa lỗi style đơn giản (quote, semi, indent...)
+npm run format       # prettier — CHỈ cho JSON / Markdown / YAML / CSS / HTML
 npm run build:win    # đóng gói Windows
 ```
 
@@ -77,6 +78,7 @@ Type dùng ở nhiều process (vd. `SongMetadata`, `ArtworkLookupResult`) **ph�
 `src/shared/types.ts`. Trước đây `SongMetadata` bị khai báo lặp 3 nơi và đã lệch nhau.
 
 **Quy tắc đặt file:**
+
 - Logic nghiệp vụ ở main → `src/main/services/<tên>Service.ts`.
 - Logic nghiệp vụ ở renderer → `src/renderer/src/services/`. Không gọi API browser
   (Audio, localStorage…) trực tiếp trong component — bọc vào service trước.
@@ -105,6 +107,7 @@ dialog.showOpenDialog
 ```
 
 Các bất biến (invariant) phải giữ:
+
 - `contextIsolation: true`, `nodeIntegration` tắt (mặc định).
 - Mọi IPC handler **phải validate input** trước khi dùng. Không tin renderer.
 - Phát nhạc chỉ qua whitelist `authorizedAudioFiles`. Chỉ hai nguồn được phép đưa path vào
@@ -126,11 +129,15 @@ Các bất biến (invariant) phải giữ:
 
 ## 5. Code style
 
-Prettier: không semicolon, single quote, print width 100, no trailing comma.
-Indent 2 space, LF, UTF-8.
+**Code TS/TSX không dùng Prettier.** Prettier luôn tự gộp / tách tham số theo `printWidth`,
+không giữ được kiểu "mỗi tham số một dòng" bên dưới. Style được kiểm tra bằng
+**ESLint Stylistic** trong [eslint.config.mjs](eslint.config.mjs) (khối `houseStyle`):
+không semicolon, single quote, indent 2, không trailing comma, dòng tối đa 120 ký tự,
+tối đa 2 dòng trống liên tiếp. Xuống dòng tham số: một dòng hay mỗi tham số một dòng
+đều được, miễn **nhất quán trong một lời gọi**. Prettier chỉ còn format JSON / Markdown /
+YAML (xem `.prettierignore`). LF, UTF-8.
 
-Ngoài Prettier, dự án có **house style riêng** — code hiện tại viết rất thưa và có nhịp,
-hãy viết tiếp theo đúng nhịp đó:
+Dự án có **house style riêng** — code viết thưa và có nhịp, hãy viết tiếp đúng nhịp đó:
 
 - Chia file bằng banner comment viết hoa:
   ```ts
@@ -151,6 +158,7 @@ hãy viết tiếp theo đúng nhịp đó:
 ## 6. Trạng thái hiện tại (cập nhật 2026-11-28, sau Phase 1)
 
 ### Đã xong và chạy được
+
 - Custom protocol `sao-audio://` + token + HTTP Range → seek được trên file lớn.
 - Import nhiều file qua dialog, đọc metadata + ảnh nhúng. Một file hỏng không làm hỏng
   cả lượt import (`Promise.allSettled`).
@@ -173,6 +181,7 @@ hãy viết tiếp theo đúng nhịp đó:
   `music:get-audio-source | match-artwork`, `system:ping`.
 
 ### Bug / nợ kỹ thuật còn lại
+
 1. ~~Rò rỉ `audioSources`~~ — đã sửa: cấp token mới thì xoá token cũ; xoá bài thì thu hồi
    quyền + token.
 2. Toàn bộ ảnh bìa được gửi sang renderer dạng base64 lúc mở app. Ổn với vài trăm bài; với
@@ -180,15 +189,15 @@ hãy viết tiếp theo đúng nhịp đó:
    (thêm vào `img-src` của CSP — đây là scheme nội bộ, không phải nới cho https).
 3. `App.tsx` ~600 dòng, 100% inline style, chưa tách component.
 4. Chưa có test tự động.
-5. **~420 warning Prettier.** Code cũ chưa từng được format, và một phần house style
-   (break mỗi argument một dòng) mâu thuẫn với Prettier. Chưa quyết định: chạy
-   `npm run format` một lần cho cả repo, hay chỉnh rule Prettier. Đừng tự format toàn repo
-   khi chưa có quyết định này.
+5. ```420 warning Prettier~~ — đã giải quyết: Prettier bỏ khỏi code TS/TSX, thay bằng
+   rule ESLint Stylistic khớp house style. Lint hiện 0 warning.
+   ```
 6. Bài không có tag artist gần như luôn ra `multiple` — đúng theo thiết kế (không đủ thông
    tin để tự quyết), nhưng với thư viện tag kém thì người dùng phải chọn tay nhiều.
 7. Cùng một tên bài import nhiều file sẽ gọi MusicBrainz nhiều lần — chưa cache theo query.
 
 ### Kiến thức về MusicBrainz / Cover Art Archive (đã kiểm chứng, đừng học lại)
+
 - Search recording **đã trả kèm** `releases[]` cùng `release-group.id`, `primary-type`,
   `secondary-types` → không cần gọi lookup từng recording.
 - Bài nổi tiếng có **hàng trăm recording cùng score 100** (live, remaster…), và tập kết quả
@@ -208,6 +217,7 @@ hãy viết tiếp theo đúng nhịp đó:
 ## 7. Roadmap
 
 ### Phase 0 — Dọn nền ✅
+
 - [x] `git init`, commit baseline (+ `.gitattributes` giữ LF)
 - [x] Xoá block test MusicBrainz trong `app.whenReady`
 - [x] Xoá `components/Versions.tsx`, sửa `<title>` thành "SAO Music Player"
@@ -217,24 +227,27 @@ hãy viết tiếp theo đúng nhịp đó:
 
 > Theo yêu cầu: không phát triển thêm tính năng tìm ảnh online cho tới khi được mở lại.
 > Chỉ được sửa phần này khi cần tích hợp với tính năng khác (vd. lưu kết quả vào library).
+
 - [x] `fetchCoverArt()` — tải ảnh ở main, trả data URL (release → fallback release-group)
 - [x] Candidate lấy `releaseId` + `releaseGroupId` thẳng từ search result
 - [x] IPC `music:match-artwork(filePath)` → `artworkLookupService.lookupArtwork()`
 - [x] UI `ArtworkPicker`: ảnh, album, artist, duration, % khớp, confidence
 - [x] Bỏ `searchOnlineArtwork` / `music:search-online-artwork` cũ
 - [x] Retry 503, timeout, escape `"` trong query, boost album + duration
-- [ ] **Kiểm tra tay trên UI** với thư viện nhạc thật (picker, retry, chọn / từ chối)
+- [x] **Kiểm tra tay trên UI** với thư viện nhạc thật (picker, retry, chọn / từ chối) — người dùng xác nhận đạt 2026-11-28
 
 ### Phase 2 — Persistence ✅
+
 - [x] Lưu library vào `app.getPath('userData')/library.json` (ghi atomic: file tạm → rename,
       hàng đợi ghi nối tiếp; file hỏng được đổi tên `.corrupt-<ts>` rồi bắt đầu trống)
 - [x] Khi khởi động: load lại, kiểm tra file còn tồn tại, add path vào `authorizedAudioFiles`
 - [x] Cache ảnh bìa ra file riêng theo hash nội dung, **không** nhét base64 vào JSON
 - [x] Xoá bài khỏi library; dọn cache ảnh mồ côi
 - [x] Lưu kết quả tìm ảnh online / lựa chọn của người dùng
-- [ ] **Kiểm tra tay trên UI**: import → đóng app → mở lại; đổi tên 1 file rồi mở lại
+- [x] **Kiểm tra tay trên UI**: import → đóng app → mở lại; đổi tên 1 file rồi mở lại — người dùng xác nhận đạt 2026-11-28
 
 ### Phase 3 — Refactor UI
+
 - [ ] Tách `App.tsx` thành `PlayerBar`, `SongList`, `SongRow`, `ArtworkPicker`,
       `LibraryToolbar`
 - [ ] Inline style → CSS file / CSS modules theo theme SAO (đã có `wavy-lines.svg`)
@@ -243,6 +256,7 @@ hãy viết tiếp theo đúng nhịp đó:
 - [ ] Now-playing bar cố định dưới cùng, thay vì control nhúng trong từng row
 
 ### Phase 4 — Tính năng nghe nhạc
+
 - [ ] Queue thật (hiện prev/next chỉ là index trong mảng `songs`)
 - [ ] Shuffle, repeat one / repeat all
 - [ ] Search + sort theo title / artist / album / duration
@@ -250,6 +264,7 @@ hãy viết tiếp theo đúng nhịp đó:
 - [ ] Drag & drop file vào cửa sổ; import cả folder (quét đệ quy)
 
 ### Phase 5 — Chất lượng & phát hành
+
 - [ ] Vitest cho `artworkMatchingService` (pure function, chỗ đáng test nhất)
 - [x] Fix revoke `audioSources` khi đổi bài
 - [ ] Icon + branding thật, sửa `appId` / `productName` trong `electron-builder.yml`
@@ -263,8 +278,7 @@ hãy viết tiếp theo đúng nhịp đó:
 ## 8. Definition of done cho mỗi task
 
 1. `npm run typecheck` sạch.
-2. `npm run lint` **0 error**. Warning Prettier hiện chấp nhận được cho tới khi giải quyết
-   Bug #5 mục 6 (house style vs Prettier).
+2. `npm run lint` **0 error, 0 warning**.
 3. Chạy `npm run dev` và thao tác thật trên UI — không chỉ dựa vào typecheck.
 4. Không phá bất kỳ invariant nào ở mục 4.
 5. Nếu đụng tới một Phase trong Roadmap, tick checklist và cập nhật mục 6.
