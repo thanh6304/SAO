@@ -477,13 +477,47 @@ Nền móng cho mọi phase sau: các view Album / Artist / Playlist cần có c
       làm "Publisher" trong Programs. Ký số code (bỏ cảnh báo SmartScreen) cần chứng chỉ trả phí.
 - [ ] **Kiểm tra tay**: cài installer thật, mở app từ Start menu, gỡ cài đặt (thư viện phải còn)
 
+### Phase 8 — Chọn nhiều bài
+
+Thiếu tính năng này thì mọi thao tác trên thư viện lớn phải lặp lại từng bài.
+
+- [ ] Ctrl + click chọn / bỏ chọn, Shift + click chọn một dải, Ctrl + A chọn hết, Esc bỏ chọn
+      (click thường vẫn là phát — giữ thói quen đã có)
+- [ ] Thanh thao tác khi đang chọn: Play, Play next, Add to queue, Add to playlist, Like, Remove
+- [ ] Menu chuột phải áp dụng cho cả nhóm đang chọn
+- [ ] Kéo các bài đang chọn thả vào playlist ở thanh bên trái
+- [ ] Xoá nhiều bài khỏi thư viện có hộp xác nhận
+
+### Phase 9 — Giao diện tiếng Việt + Cài đặt
+
+- [ ] Đa ngôn ngữ (Tiếng Việt / English), mặc định theo ngôn ngữ hệ điều hành
+- [ ] Trang Cài đặt: ngôn ngữ, bật / tắt tìm ảnh bìa online, thư mục nhạc theo dõi, phím tắt
+- [ ] Tự đặt ảnh bìa từ file ảnh trên máy
+
+### Phase 10 — Mở file bằng app + theo dõi thư mục nhạc
+
+- [ ] Đăng ký mở file nhạc (double-click / "Open with") — installer khai báo `fileAssociations`;
+      chỉ chạy một bản app, file mở thêm được chuyển vào bản đang chạy
+- [ ] Theo dõi thư mục nhạc: bài mới tự vào thư viện, bài bị xoá / đổi tên tự cập nhật
+- [ ] Tìm lại file bị mất (chỉ đường dẫn mới, giữ playlist / lượt nghe / ảnh bìa)
+
+### Phase 11 — Âm thanh: gapless + cân bằng âm lượng
+
+- [ ] Phát liền mạch giữa các bài (gapless)
+- [ ] Cân bằng âm lượng theo tag ReplayGain (bật / tắt trong Cài đặt)
+- [ ] Crossfade tuỳ chọn, hẹn giờ tắt
+
+### Phase 12 — Lời bài hát + màn hình đang phát
+
+- [ ] Lời bài hát nhúng trong file và file `.lrc` cạnh file nhạc; lời đồng bộ chạy theo thời gian
+- [ ] Màn hình "đang phát" toàn màn hình (ảnh bìa lớn, lời bài hát)
+- [ ] Thông báo Windows khi đổi bài, thu nhỏ xuống khay hệ thống
+
 ### Để sau (chưa xếp phase)
 
-Lời bài hát (nhúng / `.lrc` đồng bộ), now-playing toàn màn hình, equalizer, crossfade,
-gapless, tốc độ phát, sửa tag, theo dõi thư mục nhạc, tìm lại file bị mất, tray / mini
-player, trang cài đặt.
-
----
+Equalizer, tốc độ phát, smart playlist, chấm sao, sửa tag trong app, tìm bài trùng, xem theo
+thể loại / năm, Last.fm scrobble, Discord Rich Presence, chế độ sáng / tối, tự khởi động cùng Windows,
+tự cập nhật, mini player.
 
 ## 8. Definition of done cho mỗi task
 
