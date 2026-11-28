@@ -3,6 +3,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { clickSelect, emptySelection, orderedSelection, selectAll, type SelectMode, type Selection } from '../services/selection'
 import type { LibraryItem } from '../types'
 import { displayAlbum } from '../utils/library'
+import { t } from '../services/i18n'
+import { useT } from '../hooks/useT'
 import SongRow, { type ReorderHandlers } from './SongRow'
 
 // ========================================
@@ -15,7 +17,13 @@ export interface SecondaryColumn {
   value: (song: LibraryItem) => string
 }
 
-const ALBUM_COLUMN: SecondaryColumn = { label: 'Album', value: (song) => displayAlbum(song.album) }
+// label là getter: đọc theo ngôn ngữ hiện hành mỗi lần vẽ
+const ALBUM_COLUMN: SecondaryColumn = {
+  get label() {
+    return t().songList.columnAlbum
+  },
+  value: (song) => displayAlbum(song.album)
+}
 
 // Chiều cao một dòng — PHẢI khớp `.song-row { height }` trong main.css (danh sách ảo tính theo nó)
 const ROW_HEIGHT = 60
@@ -192,6 +200,7 @@ function SongList({
     [canReorder]
   )
 
+  const messages = useT()
   const showSecondary = secondaryColumn !== null
 
   // ----------------------------------------
@@ -236,14 +245,14 @@ function SongList({
   const end = Math.min(Math.max(range.end, start), songs.length)
 
   return (
-    <section className={`song-list${showSecondary ? '' : ' song-list--no-album'}`} aria-label="Songs">
+    <section className={`song-list${showSecondary ? '' : ' song-list--no-album'}`} aria-label={messages.songList.label}>
       <div className="song-list__header" aria-hidden="true">
         <span className="song-row__index">#</span>
         <span />
-        <span>Title</span>
+        <span>{messages.songList.columnTitle}</span>
         {showSecondary && <span>{secondaryColumn.label}</span>}
         <span />
-        <span className="song-row__duration">Time</span>
+        <span className="song-row__duration">{messages.songList.columnTime}</span>
         <span />
       </div>
 

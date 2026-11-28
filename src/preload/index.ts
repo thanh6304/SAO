@@ -2,6 +2,9 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
 import type {
   AddToPlaylistResult,
+  AppSettings,
+  CustomArtworkResult,
+  SettingsInfo,
   ArtworkLookupResult,
   ListeningStats,
   M3uImportResult,
@@ -20,7 +23,9 @@ const PLAYER_COMMANDS: PlayerCommand[] = ['toggle', 'previous', 'next']
 // Custom APIs for renderer
 const api = {
   system: {
-    ping: (): Promise<string> => ipcRenderer.invoke('system:ping')
+    ping: (): Promise<string> => ipcRenderer.invoke('system:ping'),
+
+    openDataFolder: (): Promise<void> => ipcRenderer.invoke('system:open-data-folder')
   },
 
   library: {
@@ -65,7 +70,11 @@ const api = {
       ipcRenderer.invoke('library:set-artwork', filePath, artworkDataUrl),
 
     rejectArtwork: (filePath: string): Promise<void> =>
-      ipcRenderer.invoke('library:reject-artwork', filePath)
+      ipcRenderer.invoke('library:reject-artwork', filePath),
+
+    // Main tự mở hộp thoại chọn ảnh — trang không gửi đường dẫn ảnh
+    chooseArtwork: (filePaths: string[]): Promise<CustomArtworkResult> =>
+      ipcRenderer.invoke('library:choose-artwork', filePaths)
   },
 
   music: {
@@ -120,6 +129,14 @@ const api = {
 
     clearRecent: (): Promise<ListeningStats> =>
       ipcRenderer.invoke('stats:clear-recent')
+  },
+
+  settings: {
+    get: (): Promise<SettingsInfo> =>
+      ipcRenderer.invoke('settings:get'),
+
+    set: (patch: Partial<AppSettings>): Promise<AppSettings> =>
+      ipcRenderer.invoke('settings:set', patch)
   },
 
   playback: {

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 
 import { audioService } from '../services/audioService'
 import type { Player } from './usePlayer'
+import type { Messages } from '../../../shared/i18n'
 
 // ========================================
 // PHÍM TẮT
@@ -19,18 +20,23 @@ import type { Player } from './usePlayer'
 //   Ctrl + F       Tìm kiếm
 //   Alt + ←        Quay lại (xử lý trong App)
 
-export const SHORTCUTS: Array<{ keys: string; action: string }> = [
-  { keys: 'Space', action: 'Play / Pause' },
-  { keys: '← / →', action: 'Seek 5 seconds' },
-  { keys: 'Ctrl + ← / →', action: 'Previous / next song' },
-  { keys: 'Ctrl + ↑ / ↓', action: 'Volume up / down' },
-  { keys: 'M', action: 'Mute' },
-  { keys: 'S', action: 'Shuffle' },
-  { keys: 'R', action: 'Repeat' },
-  { keys: 'Q', action: 'Show queue' },
-  { keys: 'L', action: 'Like current song' },
-  { keys: 'Ctrl + F', action: 'Search' },
-  { keys: 'Alt + ←', action: 'Back' }
+// Danh sách hiện ở trang Cài đặt. `action` là khoá trong t.shortcuts.
+// Ba mục cuối (chọn nhiều bài) do SongList xử lý, không nằm trong hook này.
+export const SHORTCUTS: ReadonlyArray<{ keys: string; action: keyof Messages['shortcuts'] }> = [
+  { keys: 'Space', action: 'playPause' },
+  { keys: '← / →', action: 'seek' },
+  { keys: 'Ctrl + ← / →', action: 'previousNext' },
+  { keys: 'Ctrl + ↑ / ↓', action: 'volume' },
+  { keys: 'M', action: 'mute' },
+  { keys: 'S', action: 'shuffle' },
+  { keys: 'R', action: 'repeat' },
+  { keys: 'Q', action: 'queue' },
+  { keys: 'L', action: 'like' },
+  { keys: 'Ctrl + F', action: 'search' },
+  { keys: 'Alt + ←', action: 'back' },
+  { keys: 'Ctrl + A', action: 'selectAll' },
+  { keys: 'Ctrl / Shift + click', action: 'selectMore' },
+  { keys: 'Esc', action: 'clearSelection' }
 ]
 
 const SEEK_STEP_SECONDS = 5

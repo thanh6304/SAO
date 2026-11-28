@@ -1,5 +1,8 @@
 import type {
   AddToPlaylistResult,
+  AppSettings,
+  CustomArtworkResult,
+  SettingsInfo,
   ArtworkLookupResult,
   ListeningStats,
   M3uImportResult,
@@ -16,6 +19,7 @@ import type {
 interface SAOApi {
   system: {
     ping: () => Promise<string>
+    openDataFolder: () => Promise<void>
   }
 
   library: {
@@ -28,6 +32,7 @@ interface SAOApi {
     remove: (filePaths: string[]) => Promise<string[]>
     setArtwork: (filePath: string, artworkDataUrl: string) => Promise<void>
     rejectArtwork: (filePath: string) => Promise<void>
+    chooseArtwork: (filePaths: string[]) => Promise<CustomArtworkResult>
   }
 
   music: {
@@ -53,6 +58,11 @@ interface SAOApi {
     get: () => Promise<ListeningStats>
     recordPlay: (filePath: string) => Promise<ListeningStats>
     clearRecent: () => Promise<ListeningStats>
+  }
+
+  settings: {
+    get: () => Promise<SettingsInfo>
+    set: (patch: Partial<AppSettings>) => Promise<AppSettings>
   }
 
   playback: {

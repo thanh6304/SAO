@@ -21,6 +21,9 @@ import {
 
 import icon from '../../resources/icon.png?asset'
 
+// Ảnh bìa tự chọn: không đọc file lớn hơn mức cache chấp nhận (libraryService cũng kiểm tra lại)
+const MAX_CUSTOM_ARTWORK_BYTES = 5 * 1024 * 1024
+
 // Services
 import { getSongMetadata, UnsupportedFormatError } from './services/metadataService'
 import type { ImportProgress, ImportResult } from '../shared/types'
@@ -43,6 +46,12 @@ import {
 } from './services/playbackStateService'
 
 import { parsePlayerStatus, updateTaskbar } from './services/taskbarService'
+
+import { getSettings, initSettings, updateSettings } from './services/settingsService'
+
+import { messagesFor, resolveLanguage, type Messages } from '../shared/i18n'
+
+import type { CustomArtworkResult, SettingsInfo } from '../shared/types'
 
 import type { ArtworkLookupResult, M3uImportResult, PlayerCommand } from '../shared/types'
 
@@ -79,6 +88,7 @@ import {
   markArtworkNotFound,
   removeSongs,
   setSongArtwork,
+  setCustomArtwork,
   toLibrarySongs,
   updateScannedSongs,
   type FileStamp,
@@ -331,6 +341,22 @@ function sendPlayerCommand(command: PlayerCommand): void {
   mainWindow?.webContents.send('player:command', command)
 }
 
+// ========================================
+// LANGUAGE
+// Chuỗi main tự hiện (tiêu đề hộp thoại, nút taskbar) theo cài đặt ngôn ngữ.
+// ========================================
+
+function systemLanguage(): ReturnType<typeof resolveLanguage> {
+  return resolveLanguage('auto', app.getPreferredSystemLanguages())
+}
+
+function systemText(): Messages['system'] {
+  return messagesFor(resolveLanguage(getSettings().language, app.getPreferredSystemLanguages())).system
+}
+
+// Tìm ảnh online: biến môi trường (e2e) tắt CỨNG, ngoài ra theo Cài đặt
+const onlineArtworkForcedOff = (): boolean => process.env.SAO_DISABLE_ONLINE_ARTWORK === '1'
+
 function createWindow(): void {
 
   resumePlaybackStateWrites()
@@ -393,6 +419,7 @@ app.whenReady().then(async () => {
 
   // Đọc thư viện đã lưu trước khi mở cửa sổ.
   // Playlist / thống kê đọc SAU thư viện: bài không còn trong thư viện bị bỏ.
+  await initSettings()
   await initLibrary()
   await initPlaylists(hasSong)
   await initStats(hasSong)
@@ -533,11 +560,11 @@ app.whenReady().then(async () => {
   ipcMain.handle('library:import', async (event) => {
 
     const result = await dialog.showOpenDialog({
-      title: 'Select Music Files',
+      title: systemText().selectMusicFiles,
       properties: ['openFile', 'multiSelections'],
       filters: [
         {
-          name: 'Audio Files',
+          name: systemText().audioFiles,
           extensions: [...SUPPORTED_AUDIO_EXTENSIONS].map((extension) => extension.slice(1))
         }
       ]
@@ -552,7 +579,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('library:import-folder', async (event) => {
 
     const result = await dialog.showOpenDialog({
-      title: 'Select Music Folders',
+      title: systemText().selectMusicFolders,
       properties: ['openDirectory', 'multiSelections']
     })
 
@@ -667,6 +694,71 @@ app.whenReady().then(async () => {
     await markArtworkNotFound(assertLibraryPath(filePath))
   })
 
+  // Người dùng chọn file ảnh trên máy làm ảnh bìa cho một / nhiều bài.
+  // 1. Bài phải có trong thư viện  2. Main tự mở hộp thoại chọn ảnh (renderer không gửi đường dẫn ảnh)
+  // 3. Kiểm tra kích thước TRƯỚC khi đọc  4. Định dạng nhận theo magic bytes (setCustomArtwork)
+  ipcMain.handle('library:choose-artwork', async (event, filePaths: unknown): Promise<CustomArtworkResult> => {
+
+    const songPaths = libraryPathList(filePaths)
+
+    if (songPaths.length === 0) {
+      throw new Error('No songs')
+    }
+
+    const window = BrowserWindow.fromWebContents(event.sender)
+    const options: Electron.OpenDialogOptions = {
+      title: systemText().chooseArtwork,
+      properties: ['openFile'],
+      filters: [{ name: systemText().images, extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif'] }]
+    }
+
+    const result = window
+      ? await dialog.showOpenDialog(window, options)
+      : await dialog.showOpenDialog(options)
+
+    if (result.canceled || result.filePaths.length === 0) {
+      return { status: 'cancelled' }
+    }
+
+    const imagePath = result.filePaths[0]
+
+    try {
+      const stats = await fs.stat(imagePath)
+
+      if (!stats.isFile() || stats.size > MAX_CUSTOM_ARTWORK_BYTES) {
+        return { status: 'invalid' }
+      }
+
+      const saved = await setCustomArtwork(songPaths, await fs.readFile(imagePath))
+
+      return saved ? { status: 'done', ...saved } : { status: 'invalid' }
+    } catch (error) {
+      console.error('Failed to read custom artwork:', error)
+      return { status: 'invalid' }
+    }
+  })
+
+
+  // ========================================
+  // IPC: SETTINGS
+  // ========================================
+
+  ipcMain.handle('settings:get', (): SettingsInfo => ({
+    settings: getSettings(),
+    systemLanguage: systemLanguage(),
+    onlineArtworkForcedOff: onlineArtworkForcedOff(),
+    dataPath: app.getPath('userData'),
+    version: app.getVersion()
+  }))
+
+  // updateSettings tự kiểm tra từng field, field lạ bị bỏ
+  ipcMain.handle('settings:set', (_, patch: unknown) => updateSettings(patch))
+
+  // Mở thư mục dữ liệu trong File Explorer — đường dẫn do MAIN quyết định, không nhận từ renderer
+  ipcMain.handle('system:open-data-folder', async () => {
+    await shell.openPath(app.getPath('userData'))
+  })
+
 
   // ========================================
   // IPC: PLAYLISTS, LIKED, STATS
@@ -717,9 +809,9 @@ app.whenReady().then(async () => {
     const safeName = playlist.name.replace(/[\\/:*?"<>|]+/g, '_')
 
     const options = {
-      title: 'Export Playlist',
+      title: systemText().exportPlaylist,
       defaultPath: join(app.getPath('music'), `${safeName}.m3u8`),
-      filters: [{ name: 'M3U Playlist', extensions: ['m3u8', 'm3u'] }]
+      filters: [{ name: systemText().m3uPlaylist, extensions: ['m3u8', 'm3u'] }]
     }
 
     const result = window
@@ -756,9 +848,9 @@ app.whenReady().then(async () => {
   ipcMain.handle('playlists:import-m3u', async (event): Promise<M3uImportResult | null> => {
 
     const result = await dialog.showOpenDialog({
-      title: 'Import Playlist',
+      title: systemText().importPlaylist,
       properties: ['openFile'],
-      filters: [{ name: 'M3U Playlist', extensions: ['m3u8', 'm3u'] }]
+      filters: [{ name: systemText().m3uPlaylist, extensions: ['m3u8', 'm3u'] }]
     })
 
     if (result.canceled || result.filePaths.length === 0) return null
@@ -845,7 +937,7 @@ app.whenReady().then(async () => {
     const window = BrowserWindow.fromWebContents(event.sender)
 
     if (status && window) {
-      updateTaskbar(window, status, sendPlayerCommand)
+      updateTaskbar(window, status, sendPlayerCommand, systemText())
     }
   })
 
@@ -863,7 +955,8 @@ app.whenReady().then(async () => {
 
       // Tắt tìm ảnh online (e2e: không phụ thuộc mạng / không gọi API công cộng mỗi lần chạy).
       // Không ghi "not-found" vào thư viện — bật lại thì vẫn tìm được.
-      if (process.env.SAO_DISABLE_ONLINE_ARTWORK === '1') {
+      // Người dùng tắt trong Cài đặt cũng vậy: main THỰC THI, không chỉ trông vào giao diện.
+      if (onlineArtworkForcedOff() || !getSettings().onlineArtwork) {
         return { status: 'not-found' }
       }
 

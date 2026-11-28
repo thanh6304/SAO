@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
+import { useT } from '../hooks/useT'
+
 // ========================================
 // DIALOGS
 // Hộp thoại dùng chung: khung modal, nhập tên, xác nhận.
@@ -77,6 +79,7 @@ export function TextPromptDialog({
   onConfirm,
   onClose
 }: TextPromptDialogProps): React.JSX.Element {
+  const t = useT()
   const [value, setValue] = useState(initialValue)
   const trimmed = value.trim()
 
@@ -105,7 +108,7 @@ export function TextPromptDialog({
         </label>
 
         <div className="modal__actions">
-          <button type="button" className="button button--ghost" onClick={onClose}>Cancel</button>
+          <button type="button" className="button button--ghost" onClick={onClose}>{t.common.cancel}</button>
           <button type="submit" className="button button--primary" disabled={!trimmed}>{confirmLabel}</button>
         </div>
       </form>
@@ -134,13 +137,15 @@ export function ConfirmDialog({
   onConfirm,
   onClose
 }: ConfirmDialogProps): React.JSX.Element {
+  const t = useT()
+
   return (
     <Modal title={title} onClose={onClose}>
       <p className="modal__subtitle">{message}</p>
 
       <div className="modal__actions">
         {/* Nút Huỷ đứng trước → được focus đầu tiên, Enter không vô tình xoá */}
-        <button type="button" className="button button--ghost" onClick={onClose}>Cancel</button>
+        <button type="button" className="button button--ghost" onClick={onClose}>{t.common.cancel}</button>
         <button
           type="button"
           className={`button ${danger ? 'button--danger' : 'button--primary'}`}

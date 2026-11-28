@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import type { ImportProgress, Playlist } from '../../../shared/types'
+import { useT } from '../hooks/useT'
 import type { View } from '../types'
 import ContextMenu from './ContextMenu'
 import { SONGS_DRAG_TYPE } from './SongRow'
@@ -11,6 +12,7 @@ import {
   HistoryIcon,
   PlaylistIcon,
   PlusIcon,
+  SettingsIcon,
   SongsIcon
 } from './icons'
 
@@ -33,20 +35,21 @@ interface SidebarProps {
 }
 
 const LIBRARY_ITEMS = [
-  { name: 'songs', label: 'Songs', icon: SongsIcon, match: ['songs'] },
-  { name: 'albums', label: 'Albums', icon: AlbumIcon, match: ['albums', 'album'] },
-  { name: 'artists', label: 'Artists', icon: ArtistIcon, match: ['artists', 'artist'] }
+  { name: 'songs', icon: SongsIcon, match: ['songs'] },
+  { name: 'albums', icon: AlbumIcon, match: ['albums', 'album'] },
+  { name: 'artists', icon: ArtistIcon, match: ['artists', 'artist'] }
 ] as const
 
 function ImportStatus({ progress }: { progress: ImportProgress }): React.JSX.Element {
+  const t = useT()
   const percent = progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : null
 
   return (
     <div className="import-status" role="status">
       <div className="import-status__label">
         {progress.phase === 'scanning'
-          ? `Scanning… ${progress.done} files found`
-          : `Importing ${progress.done} / ${progress.total}`}
+          ? t.nav.scanning(progress.done)
+          : t.nav.importing(progress.done, progress.total)}
       </div>
 
       <div className={`import-status__bar${percent === null ? ' is-indeterminate' : ''}`}>
@@ -129,10 +132,11 @@ function Sidebar({
   onDropSongs
 }: SidebarProps): React.JSX.Element {
 
+  const t = useT()
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
 
   return (
-    <nav className="sidebar" aria-label="Main navigation">
+    <nav className="sidebar" aria-label={t.nav.mainNavigation}>
       <div className="sidebar__brand">
         <span className="sidebar__brand-mark" aria-hidden="true" />
         <div>
@@ -141,7 +145,7 @@ function Sidebar({
         </div>
       </div>
 
-      <div className="sidebar__section-label">Library</div>
+      <div className="sidebar__section-label">{t.nav.library}</div>
 
       <ul className="sidebar__nav">
         {LIBRARY_ITEMS.map((item) => {
@@ -152,7 +156,7 @@ function Sidebar({
               <NavButton
                 active={(item.match as readonly string[]).includes(view.name)}
                 icon={<Icon size={18} />}
-                label={item.label}
+                label={t.nav[item.name]}
                 count={counts[item.name]}
                 onClick={() => onNavigate({ name: item.name })}
               />
@@ -162,13 +166,13 @@ function Sidebar({
       </ul>
 
       <div className="sidebar__section-label sidebar__section-label--with-action">
-        Playlists
+        {t.nav.playlists}
         <button
           type="button"
           className="icon-button sidebar__add"
-          aria-label="New playlist"
+          aria-label={t.nav.newPlaylist}
           aria-haspopup="menu"
-          title="New playlist"
+          title={t.nav.newPlaylist}
           onClick={(event) => {
             const rect = event.currentTarget.getBoundingClientRect()
             setMenu({ x: rect.left, y: rect.bottom + 4 })
@@ -183,7 +187,7 @@ function Sidebar({
           <NavButton
             active={view.name === 'liked'}
             icon={<HeartFilledIcon size={18} className="sidebar__liked-icon" />}
-            label="Liked Songs"
+            label={t.nav.likedSongs}
             count={counts.liked}
             onClick={() => onNavigate({ name: 'liked' })}
             onDropSongs={(paths) => onDropSongs({ kind: 'liked' }, paths)}
@@ -193,7 +197,7 @@ function Sidebar({
           <NavButton
             active={view.name === 'recent'}
             icon={<HistoryIcon size={18} />}
-            label="Recently played"
+            label={t.nav.recentlyPlayed}
             onClick={() => onNavigate({ name: 'recent' })}
           />
         </li>
@@ -212,6 +216,17 @@ function Sidebar({
         ))}
       </ul>
 
+      <ul className="sidebar__nav sidebar__footer">
+        <li>
+          <NavButton
+            active={view.name === 'settings'}
+            icon={<SettingsIcon size={18} />}
+            label={t.nav.settings}
+            onClick={() => onNavigate({ name: 'settings' })}
+          />
+        </li>
+      </ul>
+
       {importProgress && <ImportStatus progress={importProgress} />}
 
       {menu && (
@@ -220,8 +235,8 @@ function Sidebar({
           y={menu.y}
           onClose={() => setMenu(null)}
           items={[
-            { label: 'New playlist…', onSelect: onCreatePlaylist },
-            { label: 'Import playlist (.m3u)…', onSelect: onImportPlaylist }
+            { label: t.nav.newPlaylistMenu, onSelect: onCreatePlaylist },
+            { label: t.nav.importPlaylistMenu, onSelect: onImportPlaylist }
           ]}
         />
       )}

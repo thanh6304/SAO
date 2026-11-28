@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { ArtworkOption, ImportProgress, ImportResult, LibrarySong } from '../../../shared/types'
 import type { LibraryItem, Notify } from '../types'
+import { t } from '../services/i18n'
 
 // ========================================
 // 1. HELPERS
@@ -25,7 +26,7 @@ function formatFileList(fileNames: string[]): string {
   const shown = fileNames.slice(0, 3).join(', ')
   const rest = fileNames.length - 3
 
-  return rest > 0 ? `${shown} and ${rest} more` : shown
+  return rest > 0 ? t().toast.andMore(shown, rest) : shown
 }
 
 // ========================================
@@ -51,9 +52,14 @@ export interface Library {
   findArtwork: (filePath: string) => Promise<void>
   selectArtwork: (filePath: string, option: ArtworkOption) => void
   rejectArtwork: (filePath: string) => void
+
+  // Người dùng chọn file ảnh trên máy làm ảnh bìa (một hoặc nhiều bài)
+  chooseCustomArtwork: (filePaths: string[]) => Promise<void>
 }
 
-export function useLibrary(notify: Notify): Library {
+// onlineArtwork: cài đặt "Tìm ảnh bìa trên Internet". Tắt → không gọi music:match-artwork
+// (main cũng tự từ chối). Bài thiếu ảnh giữ trạng thái pending → bật lại là tìm tiếp.
+export function useLibrary(notify: Notify, onlineArtwork: boolean): Library {
   const [songs, setSongs] = useState<LibraryItem[]>([])
   const [loaded, setLoaded] = useState(false)
   const [importing, setImporting] = useState(false)
@@ -70,6 +76,15 @@ export function useLibrary(notify: Notify): Library {
   useEffect(() => {
     notifyRef.current = notify
   }, [notify])
+
+  const onlineArtworkRef = useRef(onlineArtwork)
+
+  // Bản sao danh sách bài cho effect "bật lại tìm ảnh" (không muốn effect chạy lại mỗi lần đổi bài)
+  const songsRef = useRef(songs)
+
+  useEffect(() => {
+    songsRef.current = songs
+  }, [songs])
 
   const updateSong = useCallback(
     (filePath: string, changes: Partial<LibraryItem>): void => {
@@ -89,6 +104,9 @@ export function useLibrary(notify: Notify): Library {
   // Hỏi main process tìm ảnh bìa online cho một bài
   const findArtwork = useCallback(
     async (filePath: string): Promise<void> => {
+      // Tắt trong Cài đặt → giữ nguyên 'pending'
+      if (!onlineArtworkRef.current) return
+
       updateSong(filePath, { artworkLookup: 'searching' })
 
       try {
@@ -137,7 +155,7 @@ export function useLibrary(notify: Notify): Library {
       // Lưu lựa chọn vào thư viện
       window.api.library.setArtwork(filePath, option.artworkDataUrl).catch((error) => {
         console.error('Cannot save artwork:', error)
-        notifyRef.current('The selected artwork could not be saved.')
+        notifyRef.current(t().toast.artworkSaveFailed)
       })
     },
     [updateSong]
@@ -157,6 +175,46 @@ export function useLibrary(notify: Notify): Library {
     },
     [updateSong]
   )
+
+  // Tắt → bật lại tìm ảnh online: tìm tiếp các bài còn thiếu ảnh
+  useEffect(() => {
+    const wasEnabled = onlineArtworkRef.current
+
+    onlineArtworkRef.current = onlineArtwork
+
+    if (onlineArtwork && !wasEnabled) {
+      songsRef.current.filter(needsArtworkLookup).forEach((song) => void findArtwork(song.filePath))
+    }
+  }, [onlineArtwork, findArtwork])
+
+  // Ảnh tự chọn: main mở hộp thoại, kiểm tra ảnh, lưu; trả URL ảnh mới cho các bài
+  const chooseCustomArtwork = useCallback(async (filePaths: string[]): Promise<void> => {
+    try {
+      const result = await window.api.library.chooseArtwork(filePaths)
+
+      if (result.status === 'cancelled') return
+
+      if (result.status === 'invalid') {
+        notifyRef.current(t().toast.artworkInvalid)
+        return
+      }
+
+      const changed = new Set(result.filePaths)
+
+      setSongs((currentSongs) =>
+        currentSongs.map((song) =>
+          changed.has(song.filePath)
+            ? { ...song, artworkUrl: result.artworkUrl, artworkSource: 'custom', artworkLookup: 'done', artworkOptions: [] }
+            : song
+        )
+      )
+
+      notifyRef.current(t().toast.artworkChanged(result.filePaths.length), 'info')
+    } catch (error) {
+      console.error('Cannot set custom artwork:', error)
+      notifyRef.current(t().toast.artworkSaveFailed)
+    }
+  }, [])
 
   // ========================================
   // 4. LOAD
@@ -209,7 +267,7 @@ export function useLibrary(notify: Notify): Library {
         if (cancelled) return
 
         setLoaded(true)
-        notifyRef.current('Your music library could not be loaded.')
+        notifyRef.current(t().toast.libraryLoadFailed)
       })
 
     return () => {
@@ -225,7 +283,7 @@ export function useLibrary(notify: Notify): Library {
   const runImport = useCallback(
     async (start: () => Promise<ImportResult>): Promise<void> => {
       if (importingRef.current) {
-        notifyRef.current('An import is already running.', 'info')
+        notifyRef.current(t().toast.importRunning, 'info')
         return
       }
 
@@ -245,31 +303,31 @@ export function useLibrary(notify: Notify): Library {
         added.filter(needsArtworkLookup).forEach((song) => void findArtwork(song.filePath))
 
         if (added.length > 1) {
-          notifyRef.current(`Added ${added.length} songs to your library.`, 'info')
+          notifyRef.current(t().toast.added(added.length), 'info')
         }
 
         if (result.failed.length > 0) {
           notifyRef.current(
-            `${result.failed.length} file(s) could not be imported: ${formatFileList(result.failed)}`
+            t().toast.failed(result.failed.length, formatFileList(result.failed))
           )
         }
 
         if (result.unsupported.length > 0) {
           notifyRef.current(
-            `${result.unsupported.length} file(s) use a format this player can't play yet: ${formatFileList(result.unsupported)}`
+            t().toast.unsupported(result.unsupported.length, formatFileList(result.unsupported))
           )
         }
 
         if (result.truncated) {
-          notifyRef.current('That folder has too many files — only the first 50,000 were imported.')
+          notifyRef.current(t().toast.truncated)
         }
 
         if (result.skipped > 0 && added.length === 0 && result.failed.length === 0 && result.unsupported.length === 0) {
-          notifyRef.current('Those songs are already in your library.', 'info')
+          notifyRef.current(t().toast.alreadyInLibrary, 'info')
         }
       } catch (error) {
         console.error('Import music failed:', error)
-        notifyRef.current('Import failed. Please try again.')
+        notifyRef.current(t().toast.importFailed)
       } finally {
         importingRef.current = false
         setImporting(false)
@@ -321,13 +379,13 @@ export function useLibrary(notify: Notify): Library {
       )
 
       if (removedList.length > 1) {
-        notifyRef.current(`Removed ${removedList.length} songs from your library.`, 'info')
+        notifyRef.current(t().toast.removed(removedList.length), 'info')
       }
 
       return removedList
     } catch (error) {
       console.error('Cannot remove songs:', error)
-      notifyRef.current(filePaths.length === 1 ? 'The song could not be removed.' : 'The songs could not be removed.')
+      notifyRef.current(t().toast.removeFailed(filePaths.length))
       return []
     }
   }, [])
@@ -344,6 +402,7 @@ export function useLibrary(notify: Notify): Library {
     removeSongs,
     findArtwork,
     selectArtwork,
-    rejectArtwork
+    rejectArtwork,
+    chooseCustomArtwork
   }
 }

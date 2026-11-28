@@ -7,7 +7,8 @@ import { ExportIcon, PencilIcon, TrashIcon } from '../components/icons'
 import type { Player } from '../hooks/usePlayer'
 import type { Playlist } from '../../../shared/types'
 import type { LibraryItem } from '../types'
-import { formatTotalDuration, pluralize, totalDuration } from '../utils/library'
+import { useT } from '../hooks/useT'
+import { formatTotalDuration, totalDuration } from '../utils/library'
 import { PlayButtons, type SongHandlers } from './shared'
 
 // ========================================
@@ -37,6 +38,8 @@ function PlaylistView({
   onExport,
   onMove
 }: PlaylistViewProps): React.JSX.Element {
+  const t = useT()
+
 
   const songs = useMemo(
     () => (playlist?.songs ?? []).flatMap((filePath) => {
@@ -73,8 +76,8 @@ function PlaylistView({
   if (!playlist) {
     return (
       <>
-        <PageHeader title="Playlist not found" onBack={onBack} />
-        <div className="empty-state text-muted">This playlist no longer exists.</div>
+        <PageHeader title={t.playlist.notFound} onBack={onBack} />
+        <div className="empty-state text-muted">{t.playlist.notFoundHint}</div>
       </>
     )
   }
@@ -82,17 +85,17 @@ function PlaylistView({
   return (
     <>
       <PageHeader
-        eyebrow="Playlist"
+        eyebrow={t.playlist.eyebrow}
         title={playlist.name}
         onBack={onBack}
         artwork={<PlaylistCover songs={songs} size={176} className="playlist-cover--hero" />}
         subtitle={
           songs.length > 0
-            ? `${pluralize(songs.length, 'song')} · ${formatTotalDuration(totalDuration(songs))}`
-            : 'Empty playlist'
+            ? `${t.count.songs(songs.length)} · ${formatTotalDuration(totalDuration(songs))}`
+            : t.playlist.empty
         }
       >
-        <button type="button" className="icon-button" onClick={() => onRename(playlist)} aria-label="Rename playlist" title="Rename">
+        <button type="button" className="icon-button" onClick={() => onRename(playlist)} aria-label={t.playlist.rename} title={t.playlist.renameTitle}>
           <PencilIcon size={18} />
         </button>
         <button
@@ -100,12 +103,12 @@ function PlaylistView({
           className="icon-button"
           onClick={() => onExport(playlist)}
           disabled={songs.length === 0}
-          aria-label="Export playlist as M3U"
-          title="Export as .m3u8"
+          aria-label={t.playlist.export}
+          title={t.playlist.exportTitle}
         >
           <ExportIcon size={18} />
         </button>
-        <button type="button" className="icon-button icon-button--danger" onClick={() => onDelete(playlist)} aria-label="Delete playlist" title="Delete">
+        <button type="button" className="icon-button icon-button--danger" onClick={() => onDelete(playlist)} aria-label={t.playlist.delete} title={t.playlist.deleteTitle}>
           <TrashIcon size={18} />
         </button>
       </PageHeader>
@@ -114,7 +117,7 @@ function PlaylistView({
         <>
           <div className="view-toolbar">
             <PlayButtons songs={songs} onPlayAll={player.playAll} />
-            <span className="text-muted view-toolbar__hint">Drag songs (or Alt + ↑ / ↓) to reorder</span>
+            <span className="text-muted view-toolbar__hint">{t.playlist.reorderHint}</span>
           </div>
 
           <SongList
@@ -128,7 +131,7 @@ function PlaylistView({
         </>
       ) : (
         <div className="empty-state text-muted">
-          Right-click any song and choose &ldquo;Add to playlist…&rdquo; to add it here.
+          {t.playlist.emptyHint}
         </div>
       )}
     </>

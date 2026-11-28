@@ -4,7 +4,8 @@ import ArtistCard from '../components/ArtistCard'
 import PageHeader from '../components/PageHeader'
 import SearchBox from '../components/SearchBox'
 import type { Artist } from '../utils/library'
-import { matchesText, pluralize } from '../utils/library'
+import { useT } from '../hooks/useT'
+import { matchesText } from '../utils/library'
 
 // ========================================
 // ARTISTS VIEW
@@ -16,6 +17,8 @@ interface ArtistsViewProps {
 }
 
 function ArtistsView({ artists, onOpenArtist }: ArtistsViewProps): React.JSX.Element {
+  const t = useT()
+
   const [query, setQuery] = useState('')
 
   // Ô nhập cập nhật ngay; việc lọc (nặng với thư viện lớn) chạy sau, không chặn gõ phím
@@ -28,13 +31,13 @@ function ArtistsView({ artists, onOpenArtist }: ArtistsViewProps): React.JSX.Ele
 
   return (
     <>
-      <PageHeader title="Artists" subtitle={artists.length > 0 ? pluralize(artists.length, 'artist') : null} />
+      <PageHeader title={t.artists.title} subtitle={artists.length > 0 ? t.count.artists(artists.length) : null} />
 
       {artists.length > 0 && (
         <div className="view-toolbar">
           <div />
           <div className="view-toolbar__right">
-            <SearchBox value={query} onChange={setQuery} placeholder="Search artists" />
+            <SearchBox value={query} onChange={setQuery} placeholder={t.artists.search} />
           </div>
         </div>
       )}
@@ -47,7 +50,7 @@ function ArtistsView({ artists, onOpenArtist }: ArtistsViewProps): React.JSX.Ele
         </div>
       ) : (
         <div className="empty-state text-muted">
-          {artists.length === 0 ? 'No artists yet — import some music first.' : <>No artists match &ldquo;{query}&rdquo;.</>}
+          {artists.length === 0 ? t.artists.empty : t.artists.noMatch(query)}
         </div>
       )}
     </>

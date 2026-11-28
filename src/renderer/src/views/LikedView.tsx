@@ -5,7 +5,8 @@ import SongList from '../components/SongList'
 import { HeartFilledIcon } from '../components/icons'
 import type { Player } from '../hooks/usePlayer'
 import type { LibraryItem } from '../types'
-import { formatTotalDuration, pluralize, totalDuration } from '../utils/library'
+import { useT } from '../hooks/useT'
+import { formatTotalDuration, totalDuration } from '../utils/library'
 import { PlayButtons, type SongHandlers } from './shared'
 
 // ========================================
@@ -20,6 +21,8 @@ interface LikedViewProps {
 }
 
 function LikedView({ likedOrder, songsByPath, player, handlers }: LikedViewProps): React.JSX.Element {
+  const t = useT()
+
   const songs = useMemo(
     () => [...likedOrder].reverse().flatMap((filePath) => {
       const song = songsByPath.get(filePath)
@@ -40,10 +43,10 @@ function LikedView({ likedOrder, songsByPath, player, handlers }: LikedViewProps
   return (
     <>
       <PageHeader
-        eyebrow="Playlist"
-        title="Liked Songs"
+        eyebrow={t.playlist.eyebrow}
+        title={t.liked.title}
         artwork={<span className="liked-cover"><HeartFilledIcon size={72} /></span>}
-        subtitle={songs.length > 0 ? `${pluralize(songs.length, 'song')} · ${formatTotalDuration(totalDuration(songs))}` : null}
+        subtitle={songs.length > 0 ? `${t.count.songs(songs.length)} · ${formatTotalDuration(totalDuration(songs))}` : null}
       />
 
       {songs.length > 0 ? (
@@ -62,7 +65,7 @@ function LikedView({ likedOrder, songsByPath, player, handlers }: LikedViewProps
         </>
       ) : (
         <div className="empty-state text-muted">
-          Songs you like will appear here. Click the ♥ next to any song, or press L while it plays.
+          {t.liked.empty}
         </div>
       )}
     </>

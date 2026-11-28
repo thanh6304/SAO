@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import type { Player } from '../hooks/usePlayer'
+import { useT } from '../hooks/useT'
 import type { LibraryItem } from '../types'
 import { formatDuration } from '../utils/format'
 import { displayArtist } from '../utils/library'
@@ -20,6 +21,8 @@ interface QueueItemProps {
 
 // Một dòng bài trong panel. `children`: tay kéo / nút xoá (chỉ hàng đợi người dùng có)
 function QueueItemContent({ song, isCurrent = false, onPlay, children }: QueueItemProps): React.JSX.Element {
+  const t = useT()
+
   return (
     <>
       <button
@@ -27,7 +30,7 @@ function QueueItemContent({ song, isCurrent = false, onPlay, children }: QueueIt
         className="queue-item__main"
         onClick={onPlay}
         disabled={!onPlay}
-        aria-label={onPlay ? `Play ${song.title}` : song.title}
+        aria-label={onPlay ? t.queue.playSong(song.title) : song.title}
       >
         <ArtworkThumb src={song.artworkUrl} size={36} />
 
@@ -54,6 +57,8 @@ interface QueuePanelProps {
 }
 
 function QueuePanel({ player, onClose }: QueuePanelProps): React.JSX.Element {
+  const t = useT()
+
   // Đang kéo bài ở vị trí nào trong hàng đợi, và đang rê tới vị trí nào
   const [dragFrom, setDragFrom] = useState<number | null>(null)
   const [dragOver, setDragOver] = useState<number | null>(null)
@@ -64,11 +69,11 @@ function QueuePanel({ player, onClose }: QueuePanelProps): React.JSX.Element {
   }
 
   return (
-    <aside className="queue-panel" aria-label="Queue">
+    <aside className="queue-panel" aria-label={t.queue.title}>
       <header className="queue-panel__header">
-        <h2 className="queue-panel__title">Queue</h2>
+        <h2 className="queue-panel__title">{t.queue.title}</h2>
 
-        <button type="button" className="icon-button" onClick={onClose} aria-label="Close queue" title="Close (Q)">
+        <button type="button" className="icon-button" onClick={onClose} aria-label={t.queue.close} title={t.queue.closeTitle}>
           <CloseIcon size={18} />
         </button>
       </header>
@@ -76,32 +81,32 @@ function QueuePanel({ player, onClose }: QueuePanelProps): React.JSX.Element {
       <div className="queue-panel__body">
         {/* Đang phát */}
         <section>
-          <h3 className="queue-panel__section-title">Now playing</h3>
+          <h3 className="queue-panel__section-title">{t.queue.nowPlaying}</h3>
 
           {player.currentSong ? (
             <div className="queue-item">
               <QueueItemContent song={player.currentSong} isCurrent />
             </div>
           ) : (
-            <p className="queue-panel__empty">Nothing playing</p>
+            <p className="queue-panel__empty">{t.queue.nothingPlaying}</p>
           )}
         </section>
 
         {/* Hàng đợi người dùng */}
         <section>
           <div className="queue-panel__section-head">
-            <h3 className="queue-panel__section-title">Next in queue</h3>
+            <h3 className="queue-panel__section-title">{t.queue.nextInQueue}</h3>
 
             {player.upNext.length > 0 && (
               <button type="button" className="link-button" onClick={player.queueClear}>
-                Clear
+                {t.common.clear}
               </button>
             )}
           </div>
 
           {player.upNext.length === 0 ? (
             <p className="queue-panel__empty">
-              Right-click a song and choose &ldquo;Play next&rdquo; or &ldquo;Add to queue&rdquo;.
+              {t.queue.emptyHint}
             </p>
           ) : (
             <ol className="queue-panel__list">
@@ -147,7 +152,7 @@ function QueuePanel({ player, onClose }: QueuePanelProps): React.JSX.Element {
                     }
                   }}
                 >
-                  <span className="queue-item__handle" aria-hidden="true" title="Drag to reorder (or Alt + ↑ / ↓)">
+                  <span className="queue-item__handle" aria-hidden="true" title={t.queue.dragHint}>
                     <DragHandleIcon size={16} />
                   </span>
 
@@ -156,8 +161,8 @@ function QueuePanel({ player, onClose }: QueuePanelProps): React.JSX.Element {
                       type="button"
                       className="icon-button queue-item__remove"
                       onClick={() => player.queueRemove(index)}
-                      aria-label={`Remove ${song.title} from queue`}
-                      title="Remove from queue"
+                      aria-label={t.queue.removeSong(song.title)}
+                      title={t.queue.removeFromQueue}
                     >
                       <CloseIcon size={14} />
                     </button>
@@ -171,12 +176,12 @@ function QueuePanel({ player, onClose }: QueuePanelProps): React.JSX.Element {
         {/* Tiếp theo từ thư viện */}
         <section>
           <h3 className="queue-panel__section-title">
-            Next from library{player.shuffle && ' · shuffled'}
+            {t.queue.nextFromLibrary(player.shuffle)}
           </h3>
 
           {player.upcoming.length === 0 ? (
             <p className="queue-panel__empty">
-              {player.currentSong ? 'End of library.' : 'Play a song to start.'}
+              {player.currentSong ? t.queue.endOfLibrary : t.queue.playToStart}
             </p>
           ) : (
             <ol className="queue-panel__list">

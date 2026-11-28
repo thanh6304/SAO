@@ -69,9 +69,11 @@ src/
 │       ├── playlistService.ts         # playlists.json: playlist + Yêu thích
 │       ├── statsService.ts            # stats.json: lịch sử nghe + số lần nghe
 │       ├── m3uService.ts              # đọc / ghi playlist .m3u / .m3u8
+│       ├── settingsService.ts         # settings.json: ngôn ngữ, bật / tắt tìm ảnh online (main THỰC THI)
 │       └── jsonStore.ts               # helper: file JSON trong userData, ghi atomic — DÙNG cho service mới
 ├── shared/
-│   └── types.ts                 # type dùng chung main/preload/renderer — CHỈ type, không runtime
+│   ├── types.ts                 # type dùng chung main/preload/renderer — CHỈ type, không runtime
+│   └── i18n/                    # en.ts (bản gốc, quyết định kiểu) · vi.ts · index.ts (resolveLanguage)
 ├── preload/
 │   ├── index.ts                 # contextBridge: expose window.api
 │   └── index.d.ts               # type của window.api (khai báo global)
@@ -85,16 +87,19 @@ src/
         │   ├── useCollections.ts    # playlist, Yêu thích, lịch sử nghe (bản sao của dữ liệu ở main)
         │   ├── usePlayer.ts         # phát nhạc + hàng đợi + lưu / khôi phục trạng thái phát
         │   ├── useSystemMediaControls.ts # Media Session (phím media, SMTC) + nút taskbar
+        │   ├── useSettings.ts       # bản sao settings.json; đổi ngôn ngữ ngay khi cài đặt đổi
+        │   ├── useT.ts              # useT() → chuỗi theo ngôn ngữ hiện hành (re-render khi đổi)
         │   ├── useKeyboardShortcuts.ts   # phím tắt trong app (danh sách trong file)
         │   ├── useAudioValue.ts     # đọc 1 giá trị từ audioService (useSyncExternalStore)
         │   └── useToasts.ts
         ├── views/                   # SongsView, AlbumsView, AlbumView, ArtistsView, ArtistView,
-        │                            # PlaylistView, LikedView, RecentView
+        │                            # PlaylistView, LikedView, RecentView, SettingsView
         ├── components/              # Sidebar, PageHeader, SearchBox, ImportButton, SongList, SongRow,
         │                            # AlbumCard, ArtistCard, DropOverlay, PlayerBar,
         │                            # ArtworkPicker, ArtworkThumb, ToastStack, icons,
         │                            # QueuePanel, ContextMenu
         ├── services/audioService.ts # bọc <audio>, tách khỏi React
+        ├── services/i18n.ts         # ngôn ngữ hiện hành: t() cho hook / tiện ích, setLanguage
         ├── services/queue.ts        # logic hàng đợi / shuffle / repeat — HÀM THUẦN, có test
         ├── services/selection.ts    # chọn nhiều bài (Ctrl / Shift + click) — HÀM THUẦN, có test
         ├── services/listening.ts    # khi nào tính là "một lần nghe" — HÀM THUẦN, có test
@@ -133,6 +138,11 @@ src/
 - Style viết trong `main.css` bằng class + CSS variable, không inline style
   (ngoại lệ: giá trị động như `--fill` của slider, kích thước ảnh).
 - Lỗi người dùng cần biết → `notify()` (toast), không chỉ `console.error`.
+- **Không viết chuỗi giao diện cứng.** Thêm khoá vào `src/shared/i18n/en.ts` rồi `vi.ts` (thiếu khoá →
+  typecheck báo). Component: `const t = useT()`. Hook / tiện ích: `t()` từ `services/i18n`, gọi LÚC CẦN chuỗi
+  (đừng lưu lại). Chuỗi có tham số / số nhiều viết thành hàm: `t.count.songs(n)`. Tiếng Việt không có số nhiều.
+- E2E chạy giao diện **tiếng Anh** (harness ghi sẵn `settings.json`): kịch bản tìm phần tử theo nhãn tiếng Anh.
+  Đổi chữ tiếng Anh của một nhãn → tìm trong `tests/e2e/` trước.
 ```
 
 Test: `tests/unit/` (Vitest, hàm thuần + service của main với electron được mock),
@@ -196,6 +206,11 @@ Các bất biến (invariant) phải giữ:
 - **Playlist / Yêu thích / lượt nghe chỉ chứa bài CÓ TRONG THƯ VIỆN** (`libraryPathList`,
   `assertLibraryPath` ở main). Chúng không bao giờ là nguồn cấp quyền phát. Xoá bài khỏi
   thư viện → main tự dọn khỏi playlist / Yêu thích / lịch sử (`library:remove`).
+- **Cài đặt** (`settings:set`): main kiểm tra từng field (`applySettingsPatch`), bỏ field lạ. Tắt tìm ảnh online
+  → main từ chối `music:match-artwork` (không chỉ trông vào giao diện không gọi).
+- **Ảnh bìa tự chọn** (`library:choose-artwork`): renderer chỉ gửi danh sách bài (phải có trong thư viện);
+  MAIN mở hộp thoại chọn ảnh, kiểm tra kích thước trước khi đọc (≤ 5 MB), nhận dạng theo magic bytes
+  (`detectImageType` — không tin đuôi file, không nhận SVG). Renderer không bao giờ gửi đường dẫn ảnh.
 - Import M3U: người dùng chọn file .m3u qua dialog → các bài liệt kê trong đó được coi là lựa
   chọn của người dùng và được import (chỉ file nhạc; không cho M3U kéo theo cả thư mục).
 - `playback.json` chứa đường dẫn do **renderer** gửi lên → main chỉ lưu / trả lại, **không bao
@@ -239,7 +254,7 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
 
 ---
 
-## 6. Trạng thái hiện tại (cập nhật 2026-11-28, sau Phase 8)
+## 6. Trạng thái hiện tại (cập nhật 2026-11-28, sau Phase 9)
 
 ### Đã xong và chạy được
 
@@ -277,8 +292,14 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
   playlist", xuất / nhập .m3u8. **Liked Songs** (nút ♥ trên dòng, player bar, phím L).
   **Recently played + Most played**: một lượt nghe = nghe thật ≥ 30 giây (hoặc nửa bài ngắn),
   tua qua không tính. Mọi lượt import (kể cả M3U) đều kết thúc bằng tín hiệu "xong" từ main.
+- **Tiếng Việt + Cài đặt** (Phase 9): toàn bộ giao diện, toast, hộp thoại hệ thống và nút taskbar có
+  tiếng Việt / English; mặc định theo Windows (`app.getPreferredSystemLanguages`), đổi trong Cài đặt có hiệu
+  lực ngay, nhớ trong `settings.json`. Trang Cài đặt: ngôn ngữ, bật / tắt tìm ảnh online (tắt → bài thiếu ảnh
+  giữ `pending`, bật lại thì tìm tiếp), bảng phím tắt, thư mục dữ liệu, phiên bản. **Đổi ảnh bìa bằng file
+  ảnh trên máy** (menu chuột phải, cả nhóm bài): nguồn `custom`, không bị ảnh nhúng / tìm online ghi đè.
 - IPC: `library:get | import | import-folder | import-dropped | refresh | remove | set-artwork |
-reject-artwork`, `library:import-progress` (main → renderer),
+reject-artwork | choose-artwork`, `library:import-progress` (main → renderer),
+  `settings:get | set`, `system:open-data-folder`,
   `playlists:get | create | rename | delete | add-songs | remove-song | move-song | export-m3u |
 import-m3u`, `liked:set`, `stats:get | record-play | clear-recent`,
   `music:get-audio-source | match-artwork`, `playback:get | save` (invoke),
@@ -358,7 +379,7 @@ lần và mọi test lỗi "Cannot read properties of undefined (reading 'config
   tính theo thời gian BÀI nên 30 giây bài ≈ 8 giây thật.
 - File mẫu cắt ngắn giữ header thời lượng của file gốc (292 giây cho ~25 giây âm thanh): tua quá
   phần dữ liệu thật → lỗi code=2. Đó là lỗi của dữ liệu mẫu, không phải của app (đã kiểm chứng).
-- Hiện có: 117 unit test (`npm test`), 96 kiểm tra e2e trong 4 kịch bản (`npm run test:e2e`).
+- Hiện có: 130 unit test (`npm test`), 123 kiểm tra e2e trong 5 kịch bản (`npm run test:e2e`).
   hiện nằm ngoài repo — chuyển thành Vitest / Playwright ở Phase 7.
 
 ### Kiến thức về music-metadata v13 (đã kiểm chứng)
@@ -499,17 +520,21 @@ Thiếu tính năng này thì mọi thao tác trên thư viện lớn phải l�
 - [ ] **Kiểm tra tay**: kéo thả THẬT bằng chuột vào playlist ở thanh bên trái (e2e chỉ giả lập được
       sự kiện kéo thả, không kéo bằng chuột thật được)
 
-### Phase 9 — Giao diện tiếng Việt + Cài đặt
+### Phase 9 — Giao diện tiếng Việt + Cài đặt ✅
 
-- [ ] Đa ngôn ngữ (Tiếng Việt / English), mặc định theo ngôn ngữ hệ điều hành
-- [ ] Trang Cài đặt: ngôn ngữ, bật / tắt tìm ảnh bìa online, thư mục nhạc theo dõi, phím tắt
-- [ ] Tự đặt ảnh bìa từ file ảnh trên máy
+- [x] Đa ngôn ngữ (Tiếng Việt / English), mặc định theo ngôn ngữ hệ điều hành
+- [x] Trang Cài đặt: ngôn ngữ, bật / tắt tìm ảnh bìa online, phím tắt, thư mục dữ liệu
+      ("thư mục nhạc theo dõi" chuyển sang Phase 10 — cùng tính năng theo dõi thư mục)
+- [x] Tự đặt ảnh bìa từ file ảnh trên máy (một bài hoặc cả nhóm đang chọn)
+- [ ] **Kiểm tra tay**: Windows đặt tiếng Việt → app mở bằng tiếng Việt; hộp thoại chọn ảnh thật; tooltip
+      nút taskbar đổi theo ngôn ngữ; đọc lại toàn bộ câu chữ tiếng Việt (giọng văn, chỗ bị cắt chữ)
 
 ### Phase 10 — Mở file bằng app + theo dõi thư mục nhạc
 
 - [ ] Đăng ký mở file nhạc (double-click / "Open with") — installer khai báo `fileAssociations`;
       chỉ chạy một bản app, file mở thêm được chuyển vào bản đang chạy
 - [ ] Theo dõi thư mục nhạc: bài mới tự vào thư viện, bài bị xoá / đổi tên tự cập nhật
+      (+ mục "Thư mục nhạc theo dõi" trong trang Cài đặt)
 - [ ] Tìm lại file bị mất (chỉ đường dẫn mới, giữ playlist / lượt nghe / ảnh bìa)
 
 ### Phase 11 — Âm thanh: gapless + cân bằng âm lượng

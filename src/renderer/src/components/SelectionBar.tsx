@@ -1,3 +1,4 @@
+import { useT } from '../hooks/useT'
 import {
   CloseIcon,
   HeartFilledIcon,
@@ -46,37 +47,39 @@ function SelectionBar({
   onRemoveFromLibrary,
   onClear
 }: SelectionBarProps): React.JSX.Element {
+  const t = useT()
+
   return (
-    <div className="selection-bar" role="toolbar" aria-label={`${count} songs selected`}>
+    <div className="selection-bar" role="toolbar" aria-label={t.selection.toolbar(count)}>
       <span className="selection-bar__count">
-        {count} selected
+        {t.selection.selected(count)}
       </span>
 
       <div className="selection-bar__actions">
         <button type="button" className="button button--primary" onClick={onPlay}>
           <PlayIcon size={16} />
-          Play
+          {t.selection.play}
         </button>
-        <button type="button" className="button" onClick={onPlayNext} title="Play next">
+        <button type="button" className="button" onClick={onPlayNext} title={t.menu.playNext}>
           <QueueIcon size={16} />
-          Play next
+          {t.selection.playNext}
         </button>
-        <button type="button" className="button" onClick={onAddToQueue} title="Add to queue">
+        <button type="button" className="button" onClick={onAddToQueue} title={t.menu.addToQueue}>
           <PlusIcon size={16} />
-          Queue
+          {t.selection.queue}
         </button>
         <button type="button" className="button" onClick={onAddToPlaylist}>
           <PlaylistIcon size={16} />
-          Add to playlist
+          {t.selection.addToPlaylist}
         </button>
         <button type="button" className="button" onClick={onToggleLike} aria-pressed={allLiked}>
           {allLiked ? <HeartFilledIcon size={16} /> : <HeartIcon size={16} />}
-          {allLiked ? 'Unlike' : 'Like'}
+          {allLiked ? t.selection.unlike : t.selection.like}
         </button>
 
         {inPlaylist && (
           <button type="button" className="button button--ghost" onClick={onRemoveFromPlaylist}>
-            Remove from playlist
+            {t.selection.removeFromPlaylist}
           </button>
         )}
 
@@ -84,8 +87,8 @@ function SelectionBar({
           type="button"
           className="icon-button icon-button--danger"
           onClick={onRemoveFromLibrary}
-          aria-label="Remove selected songs from library"
-          title="Remove from library"
+          aria-label={t.selection.removeSelected}
+          title={t.selection.removeFromLibrary}
         >
           <TrashIcon size={18} />
         </button>
@@ -95,8 +98,8 @@ function SelectionBar({
         type="button"
         className="icon-button"
         onClick={onClear}
-        aria-label="Clear selection"
-        title="Clear selection (Esc)"
+        aria-label={t.selection.clear}
+        title={t.selection.clearTitle}
       >
         <CloseIcon size={18} />
       </button>

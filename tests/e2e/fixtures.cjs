@@ -166,9 +166,16 @@ function createFixtures(root) {
   fs.writeFileSync(path.join(root, 'Music', 'readme.txt'), 'hello')
   fs.writeFileSync(path.join(root, 'Music', 'broken.mp3'), 'this is not an mp3 file at all')
 
+  // Ảnh bìa tự chọn (Phase 9): một PNG thật, và một file văn bản giả đuôi .png
+  fs.mkdirSync(path.join(root, 'Pictures'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'Pictures', 'custom.png'), solidPng(32, [255, 80, 120]))
+  fs.writeFileSync(path.join(root, 'Pictures', 'fake.png'), 'definitely not an image')
+
   return {
     musicDir: path.join(root, 'Music'),
     extraSong: path.join(root, EXTRA[0]),
+    customImage: path.join(root, 'Pictures', 'custom.png'),
+    fakeImage: path.join(root, 'Pictures', 'fake.png'),
     songCount: SONGS.length
   }
 }

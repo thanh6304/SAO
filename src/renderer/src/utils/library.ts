@@ -1,4 +1,5 @@
 import type { LibraryItem } from '../types'
+import { t } from '../services/i18n'
 
 // ========================================
 // LIBRARY HELPERS
@@ -13,11 +14,11 @@ export function isUnknown(value: string | null | undefined): boolean {
 }
 
 export function displayArtist(value: string | null | undefined): string {
-  return isUnknown(value) ? 'Unknown artist' : value!
+  return isUnknown(value) ? t().common.unknownArtist : value!
 }
 
 export function displayAlbum(value: string | null | undefined): string {
-  return isUnknown(value) ? 'Unknown album' : value!
+  return isUnknown(value) ? t().common.unknownAlbum : value!
 }
 
 // Nghệ sĩ "chính" để gom nhóm: ưu tiên album artist
@@ -86,14 +87,8 @@ export function matchesText(query: string, ...values: Array<string | null>): boo
 export type SortKey = 'added' | 'title' | 'artist' | 'album' | 'year' | 'duration'
 export type SortDirection = 'asc' | 'desc'
 
-export const SORT_OPTIONS: Array<{ key: SortKey; label: string }> = [
-  { key: 'added', label: 'Date added' },
-  { key: 'title', label: 'Title' },
-  { key: 'artist', label: 'Artist' },
-  { key: 'album', label: 'Album' },
-  { key: 'year', label: 'Year' },
-  { key: 'duration', label: 'Duration' }
-]
+// Nhãn hiển thị: t().sort[key]
+export const SORT_KEYS: readonly SortKey[] = ['added', 'title', 'artist', 'album', 'year', 'duration']
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
@@ -255,11 +250,5 @@ export function formatTotalDuration(seconds: number): string {
   const hours = Math.floor(totalMinutes / 60)
   const minutes = totalMinutes % 60
 
-  if (hours === 0) return `${minutes} min`
-
-  return minutes === 0 ? `${hours} hr` : `${hours} hr ${minutes} min`
-}
-
-export function pluralize(count: number, singular: string, plural = `${singular}s`): string {
-  return `${count} ${count === 1 ? singular : plural}`
+  return t().count.totalDuration(hours, minutes)
 }

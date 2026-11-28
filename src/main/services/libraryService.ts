@@ -148,7 +148,7 @@ function parseStoredSong(value: unknown): StoredSong | null {
       : null
 
   const artworkSource: ArtworkSource =
-    artworkFile && (song.artworkSource === 'embedded' || song.artworkSource === 'online')
+    artworkFile && (song.artworkSource === 'embedded' || song.artworkSource === 'online' || song.artworkSource === 'custom')
       ? song.artworkSource
       : 'none'
 
@@ -220,10 +220,38 @@ export function parseImageDataUrl(dataUrl: string): ParsedImage | null {
   return { mimeType, data }
 }
 
-// Ghi ảnh vào cache, trả về tên file (đã tồn tại thì không ghi lại)
-async function saveArtwork(dataUrl: string): Promise<string | null> {
+// Nhận dạng ảnh theo MAGIC BYTES — không tin đuôi file người dùng chọn
+export function detectImageType(data: Uint8Array): string | null {
 
-  const image = parseImageDataUrl(dataUrl)
+  const startsWith = (bytes: number[], offset = 0): boolean =>
+    data.length >= offset + bytes.length && bytes.every((byte, index) => data[offset + index] === byte)
+
+  if (startsWith([0xff, 0xd8, 0xff])) return 'image/jpeg'
+  if (startsWith([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png'
+  if (startsWith([0x47, 0x49, 0x46, 0x38])) return 'image/gif'
+
+  // RIFF....WEBP
+  if (startsWith([0x52, 0x49, 0x46, 0x46]) && startsWith([0x57, 0x45, 0x42, 0x50], 8)) return 'image/webp'
+
+  return null
+}
+
+// Dữ liệu ảnh thô (đọc từ file) → ParsedImage; sai định dạng / quá lớn → null
+export function parseImageData(data: Buffer): ParsedImage | null {
+
+  const mimeType = detectImageType(data)
+
+  if (!mimeType || data.byteLength === 0 || data.byteLength > MAX_ARTWORK_BYTES) {
+    return null
+  }
+
+  return { mimeType, data }
+}
+
+// Ghi ảnh vào cache, trả về tên file (đã tồn tại thì không ghi lại)
+async function saveArtwork(source: string | ParsedImage): Promise<string | null> {
+
+  const image = typeof source === 'string' ? parseImageDataUrl(source) : source
 
   if (!image) {
     return null
@@ -541,7 +569,10 @@ export async function updateScannedSongs(
 
     const previousFile = song.artworkFile
 
-    if (metadata.artworkDataUrl) {
+    // Ảnh người dùng tự chọn: giữ nguyên dù file nhạc có / mất ảnh nhúng
+    if (song.artworkSource === 'custom') {
+      // không đổi ảnh
+    } else if (metadata.artworkDataUrl) {
       const artworkFile = await saveArtwork(metadata.artworkDataUrl)
 
       if (artworkFile) {
@@ -602,6 +633,48 @@ export async function setSongArtwork(
   }
 
   return true
+}
+
+// Người dùng chọn file ảnh trên máy cho một / nhiều bài.
+// Lưu ảnh MỘT lần (tên theo hash), ghi library.json MỘT lần. Trả URL ảnh, hoặc null nếu ảnh không hợp lệ.
+export async function setCustomArtwork(
+  filePaths: string[],
+  data: Buffer
+): Promise<{ artworkUrl: string; filePaths: string[] } | null> {
+
+  const image = parseImageData(data)
+
+  if (!image) {
+    return null
+  }
+
+  const targets = new Set(filePaths)
+  const affected = songs.filter((song) => targets.has(song.filePath))
+
+  if (affected.length === 0) {
+    return null
+  }
+
+  const artworkFile = await saveArtwork(image)
+
+  if (!artworkFile) {
+    return null
+  }
+
+  const replaced: string[] = []
+
+  for (const song of affected) {
+    if (song.artworkFile && song.artworkFile !== artworkFile) replaced.push(song.artworkFile)
+
+    song.artworkFile = artworkFile
+    song.artworkSource = 'custom'
+    song.artworkStatus = 'done'
+  }
+
+  await persist()
+  await removeOrphanArtwork(replaced)
+
+  return { artworkUrl: artworkUrlFor(artworkFile), filePaths: affected.map((song) => song.filePath) }
 }
 
 // Ghi nhận không có ảnh (không tìm thấy hoặc người dùng từ chối)

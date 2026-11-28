@@ -7,7 +7,8 @@ import { ArtistIcon } from '../components/icons'
 import type { Player } from '../hooks/usePlayer'
 import type { LibraryItem } from '../types'
 import type { Album, Artist } from '../utils/library'
-import { displayArtist, formatTotalDuration, pluralize, totalDuration } from '../utils/library'
+import { useT } from '../hooks/useT'
+import { displayArtist, formatTotalDuration, totalDuration } from '../utils/library'
 import { PlayButtons, type SongHandlers } from './shared'
 
 // ========================================
@@ -23,6 +24,8 @@ interface ArtistViewProps {
 }
 
 function ArtistView({ artist, player, handlers, onBack, onOpenAlbum }: ArtistViewProps): React.JSX.Element {
+  const t = useT()
+
   // Ngữ cảnh phát = mọi bài của nghệ sĩ (theo album, rồi track)
   const context = useMemo(() => artist?.songs.map((song) => song.filePath) ?? null, [artist])
 
@@ -38,8 +41,8 @@ function ArtistView({ artist, player, handlers, onBack, onOpenAlbum }: ArtistVie
   if (!artist) {
     return (
       <>
-        <PageHeader title="Artist not found" onBack={onBack} />
-        <div className="empty-state text-muted">This artist is no longer in your library.</div>
+        <PageHeader title={t.artists.notFound} onBack={onBack} />
+        <div className="empty-state text-muted">{t.artists.notFoundHint}</div>
       </>
     )
   }
@@ -47,7 +50,7 @@ function ArtistView({ artist, player, handlers, onBack, onOpenAlbum }: ArtistVie
   return (
     <>
       <PageHeader
-        eyebrow="Artist"
+        eyebrow={t.artists.eyebrow}
         title={displayArtist(artist.name)}
         onBack={onBack}
         artwork={
@@ -55,14 +58,14 @@ function ArtistView({ artist, player, handlers, onBack, onOpenAlbum }: ArtistVie
             {artist.artworkUrl ? <img src={artist.artworkUrl} alt="" /> : <ArtistIcon size={72} />}
           </span>
         }
-        subtitle={`${pluralize(artist.albums.length, 'album')} · ${pluralize(artist.songs.length, 'song')} · ${formatTotalDuration(totalDuration(artist.songs))}`}
+        subtitle={`${t.count.albums(artist.albums.length)} · ${t.count.songs(artist.songs.length)} · ${formatTotalDuration(totalDuration(artist.songs))}`}
       />
 
       <div className="view-toolbar">
         <PlayButtons songs={artist.songs} onPlayAll={player.playAll} />
       </div>
 
-      <h2 className="section-title">Albums</h2>
+      <h2 className="section-title">{t.artists.albumsSection}</h2>
 
       <div className="card-grid card-grid--compact">
         {artist.albums.map((album) => (
@@ -70,7 +73,7 @@ function ArtistView({ artist, player, handlers, onBack, onOpenAlbum }: ArtistVie
         ))}
       </div>
 
-      <h2 className="section-title">Songs</h2>
+      <h2 className="section-title">{t.artists.songsSection}</h2>
 
       <SongList
         songs={artist.songs}

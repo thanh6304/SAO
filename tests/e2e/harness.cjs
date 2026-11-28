@@ -34,6 +34,16 @@ function run(scenario) {
   // nhiên → nút "Choose artwork" hiện ra giữa chừng, click trượt vào nó — đã gặp ở Phase 8)
   process.env.SAO_DISABLE_ONLINE_ARTWORK = '1'
 
+  // Giao diện tiếng Anh: kịch bản tìm phần tử theo nhãn tiếng Anh, còn máy chạy test có thể là
+  // Windows tiếng Việt (ngôn ngữ mặc định 'auto' sẽ theo hệ điều hành). Chỉ ghi khi chưa có file:
+  // kịch bản settings.cjs tự đổi ngôn ngữ rồi tải lại trang.
+  const settingsFile = path.join(process.env.SAO_USER_DATA_DIR, 'settings.json')
+
+  if (!fs.existsSync(settingsFile)) {
+    fs.mkdirSync(path.dirname(settingsFile), { recursive: true })
+    fs.writeFileSync(settingsFile, JSON.stringify({ language: 'en', onlineArtwork: true }))
+  }
+
   // ---- Hộp thoại giả lập ----
   const openQueue = []
   let savePath = path.join(TMP, 'saved.m3u8')

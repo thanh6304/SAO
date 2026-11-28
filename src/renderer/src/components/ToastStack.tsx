@@ -1,4 +1,5 @@
 import type { Toast } from '../hooks/useToasts'
+import { useT } from '../hooks/useT'
 import { CloseIcon } from './icons'
 
 // ========================================
@@ -12,6 +13,8 @@ interface ToastStackProps {
 }
 
 function ToastStack({ toasts, onDismiss }: ToastStackProps): React.JSX.Element {
+  const t = useT()
+
   return (
     <div className="toast-stack" role="status" aria-live="polite">
       {toasts.map((toast) => (
@@ -22,7 +25,7 @@ function ToastStack({ toasts, onDismiss }: ToastStackProps): React.JSX.Element {
             type="button"
             className="icon-button"
             onClick={() => onDismiss(toast.id)}
-            aria-label="Dismiss notification"
+            aria-label={t.common.dismiss}
           >
             <CloseIcon size={14} />
           </button>

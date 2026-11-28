@@ -1,5 +1,6 @@
 import { memo } from 'react'
 
+import { useT } from '../hooks/useT'
 import type { SelectMode } from '../services/selection'
 import type { LibraryItem } from '../types'
 import { formatDuration } from '../utils/format'
@@ -83,6 +84,7 @@ function SongRow({
   onChooseArtwork,
   onRetryArtwork
 }: SongRowProps): React.JSX.Element {
+  const t = useT()
 
   const className = [
     'song-row',
@@ -96,10 +98,10 @@ function SongRow({
   ].filter(Boolean).join(' ')
 
   const label = !song.available
-    ? `${song.title} — file missing`
+    ? t.songList.missingSong(song.title)
     : isCurrent && isPlaying
-      ? `Pause ${song.title}`
-      : `Play ${song.title}`
+      ? t.songList.pauseSong(song.title)
+      : t.songList.playSong(song.title)
 
   return (
     <li
@@ -192,7 +194,7 @@ function SongRow({
             displayArtist(song.artist)
           ) : (
             <span className="text-danger">
-              <WarningIcon size={13} /> File not found
+              <WarningIcon size={13} /> {t.songList.fileNotFound}
             </span>
           )}
 
@@ -206,7 +208,7 @@ function SongRow({
               }}
               onKeyDown={stop}
             >
-              Choose artwork ({song.artworkOptions.length})
+              {t.songList.chooseArtwork(song.artworkOptions.length)}
             </button>
           )}
 
@@ -220,7 +222,7 @@ function SongRow({
               }}
               onKeyDown={stop}
             >
-              Retry artwork
+              {t.songList.retryArtwork}
             </button>
           )}
         </span>
@@ -231,9 +233,9 @@ function SongRow({
       <button
         type="button"
         className={`icon-button song-row__like${isLiked ? ' is-active' : ''}`}
-        aria-label={isLiked ? `Remove ${song.title} from Liked Songs` : `Add ${song.title} to Liked Songs`}
+        aria-label={isLiked ? t.songList.unlikeSong(song.title) : t.songList.likeSong(song.title)}
         aria-pressed={isLiked}
-        title={isLiked ? 'Remove from Liked Songs' : 'Add to Liked Songs'}
+        title={isLiked ? t.player.unlike : t.player.like}
         onClick={(event) => {
           stop(event)
           onToggleLike(song)
@@ -248,9 +250,9 @@ function SongRow({
       <button
         type="button"
         className="icon-button song-row__more"
-        aria-label={`More options for ${song.title}`}
+        aria-label={t.songList.moreOptionsFor(song.title)}
         aria-haspopup="menu"
-        title="More options"
+        title={t.songList.moreOptions}
         onClick={(event) => {
           stop(event)
           const rect = event.currentTarget.getBoundingClientRect()

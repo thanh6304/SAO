@@ -1,5 +1,6 @@
 import type { Artist } from '../utils/library'
-import { displayArtist, pluralize } from '../utils/library'
+import { useT } from '../hooks/useT'
+import { displayArtist } from '../utils/library'
 import { ArtistIcon } from './icons'
 
 // ========================================
@@ -12,12 +13,14 @@ interface ArtistCardProps {
 }
 
 function ArtistCard({ artist, onOpen }: ArtistCardProps): React.JSX.Element {
+  const t = useT()
+
   return (
     <button
       type="button"
       className="artist-card"
       onClick={() => onOpen(artist)}
-      aria-label={`Open artist ${displayArtist(artist.name)}`}
+      aria-label={t.artists.open(displayArtist(artist.name))}
     >
       <span className="artist-card__art">
         {artist.artworkUrl ? (
@@ -30,7 +33,7 @@ function ArtistCard({ artist, onOpen }: ArtistCardProps): React.JSX.Element {
       <span className="artist-card__name">{displayArtist(artist.name)}</span>
 
       <span className="artist-card__meta">
-        {pluralize(artist.albums.length, 'album')} · {pluralize(artist.songs.length, 'song')}
+        {t.count.albums(artist.albums.length)} · {t.count.songs(artist.songs.length)}
       </span>
     </button>
   )

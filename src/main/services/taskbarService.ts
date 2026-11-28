@@ -2,6 +2,7 @@
 import { nativeImage, type BrowserWindow, type NativeImage } from 'electron'
 
 import type { PlayerCommand, PlayerStatus } from '../../shared/types'
+import type { Messages } from '../../shared/i18n'
 
 // ========================================
 // 1. ICON DRAWING
@@ -122,7 +123,8 @@ const APP_TITLE = 'SAO Music Player'
 export function updateTaskbar(
   window: BrowserWindow,
   status: PlayerStatus,
-  sendCommand: (command: PlayerCommand) => void
+  sendCommand: (command: PlayerCommand) => void,
+  labels: Messages['system']
 ): void {
 
   // Tiêu đề hiện trên taskbar / Alt+Tab
@@ -142,19 +144,19 @@ export function updateTaskbar(
   // Windows không cho đổi SỐ LƯỢNG nút sau lần đầu → luôn đủ 3 nút, chỉ bật / tắt
   window.setThumbarButtons([
     {
-      tooltip: 'Previous',
+      tooltip: labels.previous,
       icon: icon.previous,
       flags: status.hasPrevious ? [] : ['disabled'],
       click: () => sendCommand('previous')
     },
     {
-      tooltip: status.isPlaying ? 'Pause' : 'Play',
+      tooltip: status.isPlaying ? labels.pause : labels.play,
       icon: status.isPlaying ? icon.pause : icon.play,
       flags: status.hasSong ? [] : ['disabled'],
       click: () => sendCommand('toggle')
     },
     {
-      tooltip: 'Next',
+      tooltip: labels.next,
       icon: icon.next,
       flags: status.hasNext ? [] : ['disabled'],
       click: () => sendCommand('next')

@@ -1,3 +1,5 @@
+import { t } from './i18n'
+
 export type AudioStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'error'
 
 export interface AudioState {
@@ -88,7 +90,7 @@ class AudioService {
       await this.audio.play()
     } catch (error) {
       console.error('Audio playback failed:', error)
-      this.updateState('error', 'This audio file could not be played.')
+      this.updateState('error', t().audioError.cannotPlay)
       throw error
     }
   }
@@ -140,7 +142,7 @@ class AudioService {
       await this.audio.play()
     } catch (error) {
       console.error('Audio resume failed:', error)
-      this.updateState('error', 'This audio file could not be resumed.')
+      this.updateState('error', t().audioError.cannotResume)
       throw error
     }
   }
@@ -194,22 +196,22 @@ class AudioService {
 
   private getErrorMessage(errorCode: number | undefined): string {
     if (errorCode === MediaError.MEDIA_ERR_ABORTED) {
-      return 'Audio playback was cancelled.'
+      return t().audioError.aborted
     }
 
     if (errorCode === MediaError.MEDIA_ERR_NETWORK) {
-      return 'The audio file could not be loaded.'
+      return t().audioError.network
     }
 
     if (errorCode === MediaError.MEDIA_ERR_DECODE) {
-      return 'This audio format or codec is not supported by Electron.'
+      return t().audioError.decode
     }
 
     if (errorCode === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) {
-      return 'Electron could not open this audio source.'
+      return t().audioError.unsupportedSource
     }
 
-    return 'This audio file could not be played.'
+    return t().audioError.cannotPlay
   }
 }
 

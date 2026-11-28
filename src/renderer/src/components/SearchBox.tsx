@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 
+import { useT } from '../hooks/useT'
 import { CloseIcon, SearchIcon } from './icons'
 
 // Sự kiện toàn cục: phím tắt Ctrl+F gửi, SearchBox đang hiển thị nhận và tự focus
@@ -12,6 +13,7 @@ interface SearchBoxProps {
 }
 
 function SearchBox({ value, onChange, placeholder }: SearchBoxProps): React.JSX.Element {
+  const t = useT()
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -57,7 +59,7 @@ function SearchBox({ value, onChange, placeholder }: SearchBoxProps): React.JSX.
             onChange('')
             inputRef.current?.focus()
           }}
-          aria-label="Clear search"
+          aria-label={t.common.clearSearch}
         >
           <CloseIcon size={14} />
         </button>

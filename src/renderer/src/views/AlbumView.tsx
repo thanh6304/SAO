@@ -6,7 +6,8 @@ import SongList from '../components/SongList'
 import type { Player } from '../hooks/usePlayer'
 import type { LibraryItem } from '../types'
 import type { Album } from '../utils/library'
-import { displayAlbum, displayArtist, formatTotalDuration, pluralize } from '../utils/library'
+import { useT } from '../hooks/useT'
+import { displayAlbum, displayArtist, formatTotalDuration } from '../utils/library'
 import { PlayButtons, type SongHandlers } from './shared'
 
 // ========================================
@@ -22,6 +23,8 @@ interface AlbumViewProps {
 }
 
 function AlbumView({ album, player, handlers, onBack, onOpenArtist }: AlbumViewProps): React.JSX.Element {
+  const t = useT()
+
   // Ngữ cảnh phát = cả album, theo thứ tự track
   const context = useMemo(() => album?.songs.map((song) => song.filePath) ?? null, [album])
 
@@ -36,8 +39,8 @@ function AlbumView({ album, player, handlers, onBack, onOpenArtist }: AlbumViewP
   if (!album) {
     return (
       <>
-        <PageHeader title="Album not found" onBack={onBack} />
-        <div className="empty-state text-muted">This album is no longer in your library.</div>
+        <PageHeader title={t.albums.notFound} onBack={onBack} />
+        <div className="empty-state text-muted">{t.albums.notFoundHint}</div>
       </>
     )
   }
@@ -45,7 +48,7 @@ function AlbumView({ album, player, handlers, onBack, onOpenArtist }: AlbumViewP
   return (
     <>
       <PageHeader
-        eyebrow="Album"
+        eyebrow={t.albums.eyebrow}
         title={displayAlbum(album.title)}
         onBack={onBack}
         artwork={<ArtworkThumb src={album.artworkUrl} size={176} />}
@@ -55,7 +58,7 @@ function AlbumView({ album, player, handlers, onBack, onOpenArtist }: AlbumViewP
               {displayArtist(album.artist)}
             </button>
             {album.year !== null && ` · ${album.year}`}
-            {` · ${pluralize(album.songs.length, 'song')} · ${formatTotalDuration(album.duration)}`}
+            {` · ${t.count.songs(album.songs.length)} · ${formatTotalDuration(album.duration)}`}
           </>
         }
       />

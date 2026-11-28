@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 
-import type { ArtworkConfidence, ArtworkOption } from '../../../shared/types'
+import type { ArtworkOption } from '../../../shared/types'
+import { useT } from '../hooks/useT'
 import { formatDuration } from '../utils/format'
 
 // ========================================
@@ -26,11 +27,6 @@ interface ArtworkPickerProps {
 // 2. CONFIDENCE BADGE
 // ========================================
 
-const confidenceLabels: Record<ArtworkConfidence, string> = {
-  high: 'High match',
-  medium: 'Possible match',
-  low: 'Weak match'
-}
 
 // ========================================
 // 3. COMPONENT
@@ -45,6 +41,7 @@ function ArtworkPicker({
   onClose
 }: ArtworkPickerProps): React.JSX.Element {
 
+  const t = useT()
   const dialogRef = useRef<HTMLDivElement>(null)
 
   // Đưa focus vào dialog và đóng bằng phím Esc
@@ -74,11 +71,11 @@ function ArtworkPicker({
         onClick={(event) => event.stopPropagation()}
       >
         <h2 id="artwork-picker-title" className="modal__title">
-          Choose album artwork
+          {t.artwork.chooseTitle}
         </h2>
 
         <p className="modal__subtitle">
-          {songTitle} — {songArtist}. Several releases look similar; pick the right one.
+          {t.artwork.chooseSubtitle(songTitle, songArtist)}
         </p>
 
         {/* Danh sách lựa chọn */}
@@ -89,7 +86,7 @@ function ArtworkPicker({
               type="button"
               className="artwork-option"
               onClick={() => onSelect(option)}
-              aria-label={`Use artwork from ${option.album} by ${option.artist}`}
+              aria-label={t.artwork.useFrom(option.album, option.artist)}
             >
               <img className="artwork-option__image" src={option.artworkDataUrl} alt="" />
 
@@ -100,7 +97,7 @@ function ArtworkPicker({
               </small>
 
               <small className={`confidence confidence--${option.confidence}`}>
-                {confidenceLabels[option.confidence]} · {option.score}%
+                {t.artwork[option.confidence]} · {option.score}%
               </small>
             </button>
           ))}
@@ -109,11 +106,11 @@ function ArtworkPicker({
         {/* Hành động */}
         <div className="modal__actions">
           <button type="button" className="button button--ghost" onClick={onReject}>
-            None of these
+            {t.artwork.noneOfThese}
           </button>
 
           <button type="button" className="button" onClick={onClose}>
-            Decide later
+            {t.artwork.decideLater}
           </button>
         </div>
       </div>

@@ -5,7 +5,8 @@ const { run } = require('../harness.cjs')
 
 run(async (t) => {
   const { musicDir, extraSong } = t.fixtures
-  const playlistNames = async () => (await t.sidebar()).slice(3) // bỏ Songs / Albums / Artists
+  // Mục trong nhóm Playlists (bỏ Songs / Albums / Artists ở trên và Settings ở cuối)
+  const playlistNames = () => t.js("[...document.querySelectorAll('.sidebar__playlists .sidebar__item')].map((e) => e.textContent)")
 
   await t.importMusicFolder()
 
@@ -49,7 +50,7 @@ run(async (t) => {
     await t.clickText('.playlist-picker__item', 'Chill Vibes')
     await t.wait(400)
   }
-  t.ok((await t.toasts()).some((m) => m.includes('Already in "Chill Vibes"')), 'thêm trùng → "Already in"')
+  t.ok((await t.toasts()).some((m) => m.includes('Already in “Chill Vibes”')), 'thêm trùng → "Already in"')
   t.ok((await t.toasts()).length <= 3, 'tối đa 3 thông báo')
 
   t.section('Sắp xếp, phát theo thứ tự playlist, bỏ bài, đổi tên')

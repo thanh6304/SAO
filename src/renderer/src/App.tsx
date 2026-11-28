@@ -16,9 +16,11 @@ import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 import { useLibrary } from './hooks/useLibrary'
 import { usePersistentState } from './hooks/usePersistentState'
 import { usePlayer } from './hooks/usePlayer'
+import { useSettings } from './hooks/useSettings'
 import { useSystemMediaControls } from './hooks/useSystemMediaControls'
+import { useLanguage, useT } from './hooks/useT'
 import { useToasts } from './hooks/useToasts'
-import type { Playlist } from '../../shared/types'
+import type { Playlist, SettingsInfo } from '../../shared/types'
 import { emptySelection, orderedSelection, pruneSelection, type Selection } from './services/selection'
 import type { LibraryItem, View } from './types'
 import { albumKey, groupAlbums, groupArtists, primaryArtist, type Album, type Artist } from './utils/library'
@@ -29,6 +31,7 @@ import ArtistsView from './views/ArtistsView'
 import LikedView from './views/LikedView'
 import PlaylistView from './views/PlaylistView'
 import RecentView from './views/RecentView'
+import SettingsView from './views/SettingsView'
 import SongsView from './views/SongsView'
 import type { SongHandlers } from './views/shared'
 
@@ -67,9 +70,20 @@ function isTopView(value: unknown): value is TopView {
   return name === 'songs' || name === 'albums' || name === 'artists'
 }
 
-function App(): React.JSX.Element {
+interface AppProps {
+  // Đọc trước lần vẽ đầu (main.tsx) → đúng ngôn ngữ ngay từ khung hình đầu tiên
+  initialSettings: SettingsInfo
+}
+
+function App({ initialSettings }: AppProps): React.JSX.Element {
+  const t = useT()
+  const language = useLanguage()
   const { toasts, notify, dismiss } = useToasts()
-  const library = useLibrary(notify)
+  const settings = useSettings(initialSettings, notify)
+  const library = useLibrary(
+    notify,
+    settings.info.settings.onlineArtwork && !settings.info.onlineArtworkForcedOff
+  )
   const collections = useCollections(notify)
   const player = usePlayer(library.songs, library.loaded, notify, collections.recordPlay)
 
@@ -322,7 +336,7 @@ function App(): React.JSX.Element {
     if (songs.length === 0) {
       navigateTop({ name: 'playlist', id: playlist.id })
     } else {
-      notify(`Created "${playlist.name}" with ${playlist.songs.length === 1 ? '1 song' : `${playlist.songs.length} songs`}.`, 'info')
+      notify(t.toast.playlistCreated(playlist.name, playlist.songs.length), 'info')
     }
   }
 
@@ -375,18 +389,23 @@ function App(): React.JSX.Element {
 
   // Menu chuột phải cho cả nhóm đang chọn
   const selectionMenuItems = (): MenuItem[] => [
-    { label: `Play ${selectedSongs.length} songs`, onSelect: () => player.playAll(selectedSongs) },
-    { label: 'Play next', onSelect: () => player.queuePlayNext(selectedSongs) },
-    { label: 'Add to queue', onSelect: () => player.queueAdd(selectedSongs) },
+    { label: t.menu.playSongs(selectedSongs.length), onSelect: () => player.playAll(selectedSongs) },
+    { label: t.menu.playNext, onSelect: () => player.queuePlayNext(selectedSongs) },
+    { label: t.menu.addToQueue, onSelect: () => player.queueAdd(selectedSongs) },
     {
-      label: allSelectedLiked ? 'Remove from Liked Songs' : 'Add to Liked Songs',
+      label: allSelectedLiked ? t.menu.removeFromLiked : t.menu.addToLiked,
       onSelect: toggleLikeSelected,
       separatorBefore: true
     },
-    { label: 'Add to playlist…', onSelect: () => setDialog({ kind: 'add', songs: selectedPaths }) },
-    ...(view.name === 'playlist' ? [{ label: 'Remove from this playlist', onSelect: removeSelectedFromPlaylist }] : []),
+    { label: t.menu.addToPlaylist, onSelect: () => setDialog({ kind: 'add', songs: selectedPaths }) },
+    ...(view.name === 'playlist' ? [{ label: t.menu.removeFromThisPlaylist, onSelect: removeSelectedFromPlaylist }] : []),
     {
-      label: `Remove ${selectedSongs.length} songs from library…`,
+      label: t.menu.changeArtworkMany(selectedSongs.length),
+      onSelect: () => void library.chooseCustomArtwork(selectedPaths),
+      separatorBefore: true
+    },
+    {
+      label: t.menu.removeSongsFromLibrary(selectedSongs.length),
       onSelect: confirmRemoveSelected,
       danger: true,
       separatorBefore: true
@@ -398,32 +417,33 @@ function App(): React.JSX.Element {
     ? selectionMenuItems()
     : [
       {
-        label: song.filePath === currentFilePath && player.isPlaying ? 'Pause' : 'Play',
+        label: song.filePath === currentFilePath && player.isPlaying ? t.common.pause : t.common.play,
         onSelect: () => void toggleSong(song),
         disabled: !song.available
       },
-      { label: 'Play next', onSelect: () => player.queuePlayNext(song), disabled: !song.available },
-      { label: 'Add to queue', onSelect: () => player.queueAdd(song), disabled: !song.available },
+      { label: t.menu.playNext, onSelect: () => player.queuePlayNext(song), disabled: !song.available },
+      { label: t.menu.addToQueue, onSelect: () => player.queueAdd(song), disabled: !song.available },
       {
-        label: collections.liked.has(song.filePath) ? 'Remove from Liked Songs' : 'Add to Liked Songs',
+        label: collections.liked.has(song.filePath) ? t.menu.removeFromLiked : t.menu.addToLiked,
         onSelect: () => void toggleLiked(song.filePath),
         separatorBefore: true
       },
-      { label: 'Add to playlist…', onSelect: () => setDialog({ kind: 'add', songs: [song.filePath] }) },
+      { label: t.menu.addToPlaylist, onSelect: () => setDialog({ kind: 'add', songs: [song.filePath] }) },
       ...(view.name === 'playlist'
         ? [{
-          label: 'Remove from this playlist',
+          label: t.menu.removeFromThisPlaylist,
           onSelect: () => void collections.removeFromPlaylist(view.id, song.filePath)
         }]
         : []),
+      { label: t.menu.changeArtwork, onSelect: () => void library.chooseCustomArtwork([song.filePath]) },
       {
-        label: 'Go to album',
+        label: t.menu.goToAlbum,
         onSelect: () => openView({ name: 'album', key: albumKey(song) }),
         separatorBefore: true
       },
-      { label: 'Go to artist', onSelect: () => openArtistByName(primaryArtist(song)) },
+      { label: t.menu.goToArtist, onSelect: () => openArtistByName(primaryArtist(song)) },
       {
-        label: 'Remove from library',
+        label: t.menu.removeFromLibrary,
         onSelect: () => handleRemove(song),
         danger: true,
         separatorBefore: true
@@ -491,6 +511,9 @@ function App(): React.JSX.Element {
           />
         )
 
+      case 'settings':
+        return <SettingsView settings={settings} />
+
       case 'artist':
         return (
           <ArtistView
@@ -535,8 +558,9 @@ function App(): React.JSX.Element {
         onDropSongs={handleDropSongs}
       />
 
-      {/* key: đổi màn hình → cuộn về đầu, ô tìm kiếm trống */}
-      <main className="content" key={history.length + view.name}>
+      {/* key: đổi màn hình → cuộn về đầu, ô tìm kiếm trống. Đổi ngôn ngữ cũng dựng lại:
+          vài giá trị tính sẵn trong useMemo (cột "Đã nghe", nhóm "Unknown album"...) đọc chuỗi lúc tính. */}
+      <main className="content" key={`${history.length}:${view.name}:${language}`}>
         {renderView()}
 
         {selectedSongs.length > 0 && (
@@ -589,10 +613,10 @@ function App(): React.JSX.Element {
 
       {dialog?.kind === 'create' && (
         <TextPromptDialog
-          title="New playlist"
-          label="Name"
-          initialValue={`My Playlist #${collections.playlists.length + 1}`}
-          confirmLabel="Create"
+          title={t.dialogs.newPlaylist}
+          label={t.common.name}
+          initialValue={t.playlist.defaultName(collections.playlists.length + 1)}
+          confirmLabel={t.common.create}
           onConfirm={(name) => void createPlaylist(name, dialog.songs)}
           onClose={closeDialog}
         />
@@ -600,10 +624,10 @@ function App(): React.JSX.Element {
 
       {dialog?.kind === 'rename' && (
         <TextPromptDialog
-          title="Rename playlist"
-          label="Name"
+          title={t.dialogs.renamePlaylist}
+          label={t.common.name}
           initialValue={dialog.playlist.name}
-          confirmLabel="Save"
+          confirmLabel={t.common.save}
           onConfirm={(name) => void collections.renamePlaylist(dialog.playlist.id, name)}
           onClose={closeDialog}
         />
@@ -611,9 +635,9 @@ function App(): React.JSX.Element {
 
       {dialog?.kind === 'delete' && (
         <ConfirmDialog
-          title="Delete playlist?"
-          message={<>&ldquo;{dialog.playlist.name}&rdquo; will be deleted. The songs stay in your library.</>}
-          confirmLabel="Delete"
+          title={t.dialogs.deletePlaylist}
+          message={t.dialogs.deletePlaylistMessage(dialog.playlist.name)}
+          confirmLabel={t.common.delete}
           danger
           onConfirm={() => void deletePlaylist(dialog.playlist)}
           onClose={closeDialog}
@@ -622,9 +646,9 @@ function App(): React.JSX.Element {
 
       {dialog?.kind === 'remove' && (
         <ConfirmDialog
-          title={`Remove ${dialog.songs.length} songs?`}
-          message="They will be removed from your library, playlists and listening history. The files stay on your disk."
-          confirmLabel="Remove"
+          title={t.dialogs.removeSongs(dialog.songs.length)}
+          message={t.dialogs.removeSongsMessage}
+          confirmLabel={t.common.remove}
           danger
           onConfirm={() => {
             removeFromLibrary(dialog.songs)

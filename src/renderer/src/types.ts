@@ -34,3 +34,4 @@ export type View =
   | { name: 'liked' }
   | { name: 'recent' }
   | { name: 'playlist'; id: string }
+  | { name: 'settings' }

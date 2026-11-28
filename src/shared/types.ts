@@ -5,12 +5,15 @@
 // Chỉ chứa type — không import runtime code vào đây.
 // ========================================
 
+import type { Language, LanguageSetting } from './i18n'
+
 // ========================================
 // 1. SONG METADATA
 // ========================================
 
 // Nguồn gốc của ảnh bìa đang hiển thị
-export type ArtworkSource = 'embedded' | 'online' | 'none'
+// custom = người dùng tự chọn file ảnh trên máy (không bị quét lại / tìm online ghi đè)
+export type ArtworkSource = 'embedded' | 'online' | 'custom' | 'none'
 
 // Thông tin bài hát đọc từ file nhạc
 export interface SongMetadata {
@@ -206,3 +209,33 @@ export interface M3uImportResult {
   // Dòng trong file .m3u trỏ tới file không tồn tại / không phải nhạc
   missing: number
 }
+
+// ========================================
+// SETTINGS (Phase 9)
+// ========================================
+
+export interface AppSettings {
+  // 'auto' = theo ngôn ngữ hệ điều hành
+  language: LanguageSetting
+  onlineArtwork: boolean
+}
+
+// settings:get — cài đặt + thông tin hệ thống mà trang Cài đặt cần
+export interface SettingsInfo {
+  settings: AppSettings
+
+  // Ngôn ngữ 'auto' sẽ ra (theo hệ điều hành)
+  systemLanguage: Language
+
+  // SAO_DISABLE_ONLINE_ARTWORK=1 → tắt cứng, bật trong Cài đặt cũng không có tác dụng
+  onlineArtworkForcedOff: boolean
+
+  dataPath: string
+  version: string
+}
+
+// library:choose-artwork
+export type CustomArtworkResult =
+  | { status: 'cancelled' }
+  | { status: 'invalid' }
+  | { status: 'done'; artworkUrl: string; filePaths: string[] }

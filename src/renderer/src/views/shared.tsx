@@ -1,4 +1,5 @@
 import { PlayIcon, ShuffleIcon } from '../components/icons'
+import { useT } from '../hooks/useT'
 import type { Selection } from '../services/selection'
 import type { LibraryItem } from '../types'
 
@@ -24,18 +25,19 @@ interface PlayButtonsProps {
 
 // Nút "Play" + "Shuffle" của album / nghệ sĩ / danh sách
 export function PlayButtons({ songs, onPlayAll }: PlayButtonsProps): React.JSX.Element {
+  const t = useT()
   const disabled = !songs.some((song) => song.available)
 
   return (
     <div className="play-buttons">
       <button type="button" className="button button--primary" onClick={() => onPlayAll(songs)} disabled={disabled}>
         <PlayIcon size={18} />
-        Play
+        {t.common.play}
       </button>
 
       <button type="button" className="button" onClick={() => onPlayAll(songs, true)} disabled={disabled}>
         <ShuffleIcon size={18} />
-        Shuffle
+        {t.common.shuffle}
       </button>
     </div>
   )

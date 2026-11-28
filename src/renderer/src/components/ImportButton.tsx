@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { useT } from '../hooks/useT'
 import ContextMenu from './ContextMenu'
 import { ChevronDownIcon, PlusIcon } from './icons'
 
@@ -15,6 +16,7 @@ interface ImportButtonProps {
 }
 
 function ImportButton({ importing, onImportFiles, onImportFolder }: ImportButtonProps): React.JSX.Element {
+  const t = useT()
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
 
   return (
@@ -30,7 +32,7 @@ function ImportButton({ importing, onImportFiles, onImportFolder }: ImportButton
         }}
       >
         <PlusIcon size={18} />
-        {importing ? 'Importing…' : 'Import'}
+        {importing ? t.importButton.importing : t.importButton.import}
         <ChevronDownIcon size={16} />
       </button>
 
@@ -40,8 +42,8 @@ function ImportButton({ importing, onImportFiles, onImportFolder }: ImportButton
           y={menu.y}
           onClose={() => setMenu(null)}
           items={[
-            { label: 'Import files…', onSelect: onImportFiles },
-            { label: 'Import folder…', onSelect: onImportFolder }
+            { label: t.importButton.files, onSelect: onImportFiles },
+            { label: t.importButton.folder, onSelect: onImportFolder }
           ]}
         />
       )}

@@ -5,6 +5,7 @@ import { audioService, type AudioStatus } from '../services/audioService'
 import { listenedDelta, playCountThreshold } from '../services/listening'
 import * as Q from '../services/queue'
 import type { LibraryItem, Notify } from '../types'
+import { t } from '../services/i18n'
 import { useAudioValue } from './useAudioValue'
 
 // ========================================
@@ -173,7 +174,7 @@ export function usePlayer(
       await audioService.play(source)
     } catch (playError) {
       console.error('Unable to play song:', playError)
-      notifyRef.current(`"${song?.title ?? 'This song'}" could not be played.`)
+      notifyRef.current(t().toast.cannotPlay(song?.title ?? null))
     }
   }, [startListening])
 
@@ -375,9 +376,9 @@ export function usePlayer(
           : Q.addToQueue(queueRef.current, paths)
       )
 
-      const what = songs.length === 1 ? `"${songs[0].title}"` : `${songs.length} songs`
+      const what = songs.length === 1 ? t().toast.songName(songs[0].title) : t().count.songs(songs.length)
 
-      notifyRef.current(position === 'next' ? `${what} will play next.` : `${what} added to queue.`, 'info')
+      notifyRef.current(position === 'next' ? t().toast.willPlayNext(what) : t().toast.addedToQueue(what), 'info')
     },
     [playSong, setQueue]
   )

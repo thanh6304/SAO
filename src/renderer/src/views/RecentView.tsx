@@ -6,7 +6,8 @@ import { HistoryIcon } from '../components/icons'
 import type { ListeningStats } from '../../../shared/types'
 import type { Player } from '../hooks/usePlayer'
 import type { LibraryItem } from '../types'
-import { pluralize } from '../utils/library'
+import { useT } from '../hooks/useT'
+import type { Messages } from '../../../shared/i18n'
 import { PlayButtons, type SongHandlers } from './shared'
 
 // ========================================
@@ -17,19 +18,19 @@ const RECENT_LIMIT = 50
 const TOP_LIMIT = 25
 
 // "5 min ago" / "3 hr ago" / "2 days ago"
-function timeAgo(timestamp: number, now: number): string {
+function timeAgo(timestamp: number, now: number, text: Messages['recent']): string {
   const minutes = Math.floor((now - timestamp) / 60_000)
 
-  if (minutes < 1) return 'Just now'
-  if (minutes < 60) return `${minutes} min ago`
+  if (minutes < 1) return text.justNow
+  if (minutes < 60) return text.minutesAgo(minutes)
 
   const hours = Math.floor(minutes / 60)
 
-  if (hours < 24) return `${hours} hr ago`
+  if (hours < 24) return text.hoursAgo(hours)
 
   const days = Math.floor(hours / 24)
 
-  return days === 1 ? 'Yesterday' : `${days} days ago`
+  return days === 1 ? text.yesterday : text.daysAgo(days)
 }
 
 interface RecentViewProps {
@@ -41,6 +42,8 @@ interface RecentViewProps {
 }
 
 function RecentView({ stats, songsByPath, player, handlers, onClearHistory }: RecentViewProps): React.JSX.Element {
+  const t = useT()
+
   // Mỗi bài một lần, theo lần nghe gần nhất
   const recent = useMemo(() => {
     const seen = new Set<string>()
@@ -93,12 +96,15 @@ function RecentView({ stats, songsByPath, player, handlers, onClearHistory }: Re
   const recentColumn = useMemo<SecondaryColumn>(() => {
     const playedAt = new Map(recent.map((item) => [item.song.filePath, item.playedAt]))
 
-    return { label: 'Played', value: (song) => timeAgo(playedAt.get(song.filePath) ?? effectiveNow, effectiveNow) }
-  }, [recent, effectiveNow])
+    return {
+      label: t.songList.columnPlayed,
+      value: (song) => timeAgo(playedAt.get(song.filePath) ?? effectiveNow, effectiveNow, t.recent)
+    }
+  }, [recent, effectiveNow, t])
 
   const playsColumn = useMemo<SecondaryColumn>(
-    () => ({ label: 'Plays', value: (song) => pluralize(stats.playCounts[song.filePath] ?? 0, 'play') }),
-    [stats.playCounts]
+    () => ({ label: t.songList.columnPlays, value: (song) => t.count.plays(stats.playCounts[song.filePath] ?? 0) }),
+    [stats.playCounts, t]
   )
 
   const { toggleSong } = player
@@ -119,21 +125,21 @@ function RecentView({ stats, songsByPath, player, handlers, onClearHistory }: Re
   return (
     <>
       <PageHeader
-        eyebrow="History"
-        title="Recently played"
+        eyebrow={t.recent.eyebrow}
+        title={t.recent.title}
         artwork={<span className="liked-cover liked-cover--history"><HistoryIcon size={72} /></span>}
-        subtitle={recent.length > 0 ? `${pluralize(recent.length, 'song')} played recently` : null}
+        subtitle={recent.length > 0 ? t.recent.subtitle(recent.length) : null}
       >
         {recent.length > 0 && (
           <button type="button" className="button button--ghost" onClick={onClearHistory}>
-            Clear history
+            {t.recent.clear}
           </button>
         )}
       </PageHeader>
 
       {recent.length === 0 && top.length === 0 ? (
         <div className="empty-state text-muted">
-          Songs you listen to for at least 30 seconds will show up here.
+          {t.recent.empty}
         </div>
       ) : (
         <>
@@ -156,7 +162,7 @@ function RecentView({ stats, songsByPath, player, handlers, onClearHistory }: Re
 
           {top.length > 0 && (
             <>
-              <h2 className="section-title">Most played</h2>
+              <h2 className="section-title">{t.recent.mostPlayed}</h2>
 
               <SongList
                 songs={top}

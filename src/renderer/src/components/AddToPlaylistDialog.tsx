@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import type { Playlist } from '../../../shared/types'
-import { pluralize } from '../utils/library'
+import { useT } from '../hooks/useT'
 import { Modal } from './Dialog'
 import { PlaylistIcon, PlusIcon } from './icons'
 
@@ -25,11 +25,12 @@ function AddToPlaylistDialog({
   onCreate,
   onClose
 }: AddToPlaylistDialogProps): React.JSX.Element {
+  const t = useT()
   const [newName, setNewName] = useState('')
   const trimmed = newName.trim()
 
   return (
-    <Modal title={songCount === 1 ? 'Add to playlist' : `Add ${songCount} songs to playlist`} onClose={onClose}>
+    <Modal title={t.dialogs.addToPlaylist(songCount)} onClose={onClose}>
       <form
         className="new-playlist-row"
         onSubmit={(event) => {
@@ -45,13 +46,13 @@ function AddToPlaylistDialog({
           className="field__input"
           value={newName}
           maxLength={100}
-          placeholder="New playlist name"
-          aria-label="New playlist name"
+          placeholder={t.dialogs.newPlaylistName}
+          aria-label={t.dialogs.newPlaylistName}
           onChange={(event) => setNewName(event.target.value)}
         />
         <button type="submit" className="button button--primary" disabled={!trimmed}>
           <PlusIcon size={16} />
-          Create
+          {t.common.create}
         </button>
       </form>
 
@@ -69,13 +70,13 @@ function AddToPlaylistDialog({
               >
                 <PlaylistIcon size={18} />
                 <span className="playlist-picker__name">{playlist.name}</span>
-                <span className="text-muted">{pluralize(playlist.songs.length, 'song')}</span>
+                <span className="text-muted">{t.count.songs(playlist.songs.length)}</span>
               </button>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="modal__subtitle">You don&rsquo;t have any playlists yet — create one above.</p>
+        <p className="modal__subtitle">{t.dialogs.noPlaylists}</p>
       )}
     </Modal>
   )

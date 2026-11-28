@@ -1,3 +1,4 @@
+import { useT } from '../hooks/useT'
 import { BackIcon } from './icons'
 
 // ========================================
@@ -16,10 +17,12 @@ interface PageHeaderProps {
 }
 
 function PageHeader({ title, subtitle, eyebrow, artwork, onBack, children }: PageHeaderProps): React.JSX.Element {
+  const t = useT()
+
   return (
     <header className={`page-header${artwork ? ' page-header--hero' : ''}`}>
       {onBack && (
-        <button type="button" className="icon-button page-header__back" onClick={onBack} aria-label="Back" title="Back (Alt + ←)">
+        <button type="button" className="icon-button page-header__back" onClick={onBack} aria-label={t.common.back} title={t.common.backShortcut}>
           <BackIcon />
         </button>
       )}

@@ -1,4 +1,5 @@
 import { useAudioValue } from '../hooks/useAudioValue'
+import { useT } from '../hooks/useT'
 import type { Player } from '../hooks/usePlayer'
 import { audioService } from '../services/audioService'
 import { formatDuration } from '../utils/format'
@@ -25,6 +26,7 @@ import {
 // ========================================
 
 function PlaybackProgress({ enabled }: { enabled: boolean }): React.JSX.Element {
+  const t = useT()
   const currentTime = useAudioValue((state) => state.currentTime)
   const duration = useAudioValue((state) => state.duration)
 
@@ -44,8 +46,8 @@ function PlaybackProgress({ enabled }: { enabled: boolean }): React.JSX.Element 
         step={0.1}
         value={value}
         disabled={!enabled || duration === null}
-        aria-label="Seek"
-        aria-valuetext={`${formatDuration(value)} of ${formatDuration(duration)}`}
+        aria-label={t.player.seek}
+        aria-valuetext={t.player.seekValue(formatDuration(value), formatDuration(duration))}
         onChange={(event) => audioService.seek(Number(event.target.value))}
         style={{ '--fill': `${percent}%` } as React.CSSProperties}
       />
@@ -59,13 +61,8 @@ function PlaybackProgress({ enabled }: { enabled: boolean }): React.JSX.Element 
 // 2. VOLUME
 // ========================================
 
-const repeatLabels = {
-  off: 'Repeat: off',
-  all: 'Repeat: all',
-  one: 'Repeat: one song'
-} as const
-
 function VolumeControl(): React.JSX.Element {
+  const t = useT()
   const volume = useAudioValue((state) => state.volume)
   const muted = useAudioValue((state) => state.muted)
 
@@ -77,8 +74,8 @@ function VolumeControl(): React.JSX.Element {
         type="button"
         className="icon-button"
         onClick={() => audioService.toggleMute()}
-        aria-label={muted ? 'Unmute' : 'Mute'}
-        title={muted ? 'Unmute' : 'Mute'}
+        aria-label={muted ? t.player.unmute : t.player.mute}
+        title={muted ? t.player.unmute : t.player.mute}
       >
         {muted || volume === 0 ? <MutedIcon /> : <VolumeIcon />}
       </button>
@@ -90,7 +87,7 @@ function VolumeControl(): React.JSX.Element {
         max={1}
         step={0.01}
         value={shownVolume}
-        aria-label="Volume"
+        aria-label={t.player.volume}
         aria-valuetext={`${Math.round(shownVolume * 100)}%`}
         onChange={(event) => audioService.setVolume(Number(event.target.value))}
         style={{ '--fill': `${shownVolume * 100}%` } as React.CSSProperties}
@@ -112,22 +109,25 @@ interface PlayerBarProps {
 }
 
 function PlayerBar({ player, queueOpen, isLiked, onToggleLike, onToggleQueue }: PlayerBarProps): React.JSX.Element {
+  const t = useT()
   const song = player.currentSong
+
+  const repeatLabels = { off: t.player.repeatOff, all: t.player.repeatAll, one: t.player.repeatOne }
   const hasSong = song !== undefined
 
   return (
-    <footer className="player-bar" aria-label="Player">
+    <footer className="player-bar" aria-label={t.player.label}>
       {/* Bài đang phát */}
       <div className="player-bar__now">
         <ArtworkThumb src={song?.artworkUrl ?? null} size={56} />
 
         <div className="player-bar__info">
-          <div className="player-bar__title">{song?.title ?? 'Nothing playing'}</div>
+          <div className="player-bar__title">{song?.title ?? t.player.nothingPlaying}</div>
 
           {player.error && hasSong ? (
             <div className="player-bar__artist text-danger" role="alert">{player.error}</div>
           ) : (
-            <div className="player-bar__artist">{song ? displayArtist(song.artist) : 'Pick a song to start listening'}</div>
+            <div className="player-bar__artist">{song ? displayArtist(song.artist) : t.player.pickASong}</div>
           )}
         </div>
 
@@ -137,8 +137,8 @@ function PlayerBar({ player, queueOpen, isLiked, onToggleLike, onToggleQueue }: 
             className={`icon-button song-row__like${isLiked ? ' is-active' : ''}`}
             onClick={onToggleLike}
             aria-pressed={isLiked}
-            aria-label={isLiked ? 'Remove from Liked Songs' : 'Add to Liked Songs'}
-            title={`${isLiked ? 'Remove from' : 'Add to'} Liked Songs (L)`}
+            aria-label={isLiked ? t.player.unlike : t.player.like}
+            title={t.player.likeTitle(isLiked)}
           >
             {isLiked ? <HeartFilledIcon size={18} /> : <HeartIcon size={18} />}
           </button>
@@ -153,8 +153,8 @@ function PlayerBar({ player, queueOpen, isLiked, onToggleLike, onToggleQueue }: 
             className={`icon-button toggle-button${player.shuffle ? ' is-active' : ''}`}
             onClick={player.toggleShuffle}
             aria-pressed={player.shuffle}
-            aria-label="Shuffle"
-            title={`Shuffle: ${player.shuffle ? 'on' : 'off'} (S)`}
+            aria-label={t.common.shuffle}
+            title={t.player.shuffleTitle(player.shuffle)}
           >
             <ShuffleIcon size={18} />
           </button>
@@ -164,8 +164,8 @@ function PlayerBar({ player, queueOpen, isLiked, onToggleLike, onToggleQueue }: 
             className="icon-button"
             onClick={player.playPrevious}
             disabled={!player.hasPrevious}
-            aria-label="Previous song"
-            title="Previous (Ctrl + ←)"
+            aria-label={t.player.previous}
+            title={t.player.previousTitle}
           >
             <PreviousIcon />
           </button>
@@ -175,8 +175,8 @@ function PlayerBar({ player, queueOpen, isLiked, onToggleLike, onToggleQueue }: 
             className="play-button"
             onClick={() => void player.togglePlayback()}
             disabled={!hasSong}
-            aria-label={player.isPlaying ? 'Pause' : 'Play'}
-            title={`${player.isPlaying ? 'Pause' : 'Play'} (Space)`}
+            aria-label={player.isPlaying ? t.common.pause : t.common.play}
+            title={player.isPlaying ? t.player.pauseTitle : t.player.playTitle}
           >
             {player.isPlaying ? <PauseIcon size={22} /> : <PlayIcon size={22} />}
           </button>
@@ -186,8 +186,8 @@ function PlayerBar({ player, queueOpen, isLiked, onToggleLike, onToggleQueue }: 
             className="icon-button"
             onClick={player.playNext}
             disabled={!player.hasNext}
-            aria-label="Next song"
-            title="Next (Ctrl + →)"
+            aria-label={t.player.next}
+            title={t.player.nextTitle}
           >
             <NextIcon />
           </button>
@@ -212,8 +212,8 @@ function PlayerBar({ player, queueOpen, isLiked, onToggleLike, onToggleQueue }: 
           className={`icon-button toggle-button${queueOpen ? ' is-active' : ''}`}
           onClick={onToggleQueue}
           aria-pressed={queueOpen}
-          aria-label="Queue"
-          title="Queue (Q)"
+          aria-label={t.player.queue}
+          title={t.player.queueTitle}
         >
           <QueueIcon size={18} />
         </button>

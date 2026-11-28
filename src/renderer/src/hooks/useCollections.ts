@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { ListeningStats, M3uImportResult, Playlist } from '../../../shared/types'
 import type { Notify } from '../types'
+import { t } from '../services/i18n'
 
 // ========================================
 // COLLECTIONS
@@ -84,7 +85,7 @@ export function useCollections(notify: Notify): Collections {
         if (cancelled) return
 
         setLoaded(true)
-        notifyRef.current('Your playlists could not be loaded.')
+        notifyRef.current(t().toast.playlistsLoadFailed)
       })
 
     return () => {
@@ -102,7 +103,7 @@ export function useCollections(notify: Notify): Collections {
 
   const createPlaylist = useCallback(
     async (name: string, songs?: string[]): Promise<Playlist | null> => {
-      const playlist = await attempt(() => window.api.playlists.create(name, songs), 'The playlist could not be created.')
+      const playlist = await attempt(() => window.api.playlists.create(name, songs), t().toast.playlistCreateFailed)
 
       if (playlist) setPlaylists((current) => [...current, playlist])
 
@@ -113,7 +114,7 @@ export function useCollections(notify: Notify): Collections {
 
   const renamePlaylist = useCallback(
     async (id: string, name: string): Promise<void> => {
-      const updated = await attempt(() => window.api.playlists.rename(id, name), 'The playlist could not be renamed.')
+      const updated = await attempt(() => window.api.playlists.rename(id, name), t().toast.playlistRenameFailed)
 
       if (updated) replacePlaylist(updated)
     },
@@ -125,7 +126,7 @@ export function useCollections(notify: Notify): Collections {
       const done = await attempt(async () => {
         await window.api.playlists.delete(id)
         return true
-      }, 'The playlist could not be deleted.')
+      }, t().toast.playlistDeleteFailed)
 
       if (done) setPlaylists((current) => current.filter((item) => item.id !== id))
 
@@ -136,20 +137,20 @@ export function useCollections(notify: Notify): Collections {
 
   const addToPlaylist = useCallback(
     async (id: string, songs: string[]): Promise<void> => {
-      const result = await attempt(() => window.api.playlists.addSongs(id, songs), 'Could not add to the playlist.')
+      const result = await attempt(() => window.api.playlists.addSongs(id, songs), t().toast.playlistAddFailed)
 
       if (!result) return
 
       replacePlaylist(result.playlist)
 
-      const name = `"${result.playlist.name}"`
+      const name = result.playlist.name
 
       if (result.added > 0 && result.duplicates > 0) {
-        notifyRef.current(`Added ${result.added} to ${name}; ${result.duplicates} already there.`, 'info')
+        notifyRef.current(t().toast.addedSomeToPlaylist(name, result.added, result.duplicates), 'info')
       } else if (result.added > 0) {
-        notifyRef.current(result.added === 1 ? `Added to ${name}.` : `Added ${result.added} songs to ${name}.`, 'info')
+        notifyRef.current(t().toast.addedToPlaylist(name, result.added), 'info')
       } else if (result.duplicates > 0) {
-        notifyRef.current(`Already in ${name}.`, 'info')
+        notifyRef.current(t().toast.alreadyInPlaylist(name), 'info')
       }
     },
     [attempt, replacePlaylist]
@@ -157,7 +158,10 @@ export function useCollections(notify: Notify): Collections {
 
   const removeFromPlaylist = useCallback(
     async (id: string, filePaths: string | string[]): Promise<void> => {
-      const updated = await attempt(() => window.api.playlists.removeSong(id, filePaths), 'Could not remove the song.')
+      const updated = await attempt(
+        () => window.api.playlists.removeSong(id, filePaths),
+        t().toast.playlistRemoveFailed
+      )
 
       if (updated) replacePlaylist(updated)
     },
@@ -180,7 +184,7 @@ export function useCollections(notify: Notify): Collections {
         })
       )
 
-      const updated = await attempt(() => window.api.playlists.moveSong(id, from, to), 'Could not reorder the playlist.')
+      const updated = await attempt(() => window.api.playlists.moveSong(id, from, to), t().toast.playlistReorderFailed)
 
       if (updated) replacePlaylist(updated)
     },
@@ -189,15 +193,15 @@ export function useCollections(notify: Notify): Collections {
 
   const exportPlaylist = useCallback(
     async (id: string): Promise<void> => {
-      const saved = await attempt(() => window.api.playlists.exportM3u(id), 'The playlist could not be exported.')
+      const saved = await attempt(() => window.api.playlists.exportM3u(id), t().toast.playlistExportFailed)
 
-      if (saved) notifyRef.current('Playlist exported.', 'info')
+      if (saved) notifyRef.current(t().toast.playlistExported, 'info')
     },
     [attempt]
   )
 
   const importPlaylist = useCallback(async (): Promise<M3uImportResult | null> => {
-    const result = await attempt(() => window.api.playlists.importM3u(), 'The playlist could not be imported.')
+    const result = await attempt(() => window.api.playlists.importM3u(), t().toast.playlistImportFailed)
 
     if (!result) return null
 
@@ -205,15 +209,15 @@ export function useCollections(notify: Notify): Collections {
       const playlist = result.playlist
 
       setPlaylists((current) => [...current, playlist])
-      notifyRef.current(`Imported "${playlist.name}" with ${playlist.songs.length} songs.`, 'info')
+      notifyRef.current(t().toast.playlistImported(playlist.name, playlist.songs.length), 'info')
     }
 
     if (result.missing > 0) {
-      notifyRef.current(`${result.missing} entries in the playlist file could not be found on this computer.`)
+      notifyRef.current(t().toast.playlistMissing(result.missing))
     }
 
     if (!result.playlist && result.missing === 0) {
-      notifyRef.current('That playlist file is empty.', 'info')
+      notifyRef.current(t().toast.playlistFileEmpty, 'info')
     }
 
     return result
@@ -239,7 +243,7 @@ export function useCollections(notify: Notify): Collections {
       // Đổi ngay trên giao diện, hoàn tác nếu main báo lỗi
       setLikedOrder((current) => (next ? [...current, filePath] : current.filter((item) => item !== filePath)))
 
-      const saved = await attempt(() => window.api.playlists.setLiked(filePath, next), 'Could not update Liked Songs.')
+      const saved = await attempt(() => window.api.playlists.setLiked(filePath, next), t().toast.likedUpdateFailed)
 
       if (saved) {
         setLikedOrder(saved)
@@ -265,15 +269,18 @@ export function useCollections(notify: Notify): Collections {
           : current.filter((filePath) => !targets.has(filePath))
       )
 
-      const saved = await attempt(() => window.api.playlists.setLikedMany(filePaths, liked), 'Could not update Liked Songs.')
+      const saved = await attempt(
+        () => window.api.playlists.setLikedMany(filePaths, liked),
+        t().toast.likedUpdateFailed
+      )
 
       setLikedOrder(saved ?? before)
 
       if (saved) {
         notifyRef.current(
           liked
-            ? `Added ${filePaths.length === 1 ? '1 song' : `${filePaths.length} songs`} to Liked Songs.`
-            : `Removed ${filePaths.length === 1 ? '1 song' : `${filePaths.length} songs`} from Liked Songs.`,
+            ? t().toast.likedMany(filePaths.length)
+            : t().toast.unlikedMany(filePaths.length),
           'info'
         )
       }
@@ -289,7 +296,7 @@ export function useCollections(notify: Notify): Collections {
   }, [])
 
   const clearRecent = useCallback(async (): Promise<void> => {
-    const updated = await attempt(() => window.api.stats.clearRecent(), 'Could not clear the history.')
+    const updated = await attempt(() => window.api.stats.clearRecent(), t().toast.historyClearFailed)
 
     if (updated) setStats(updated)
   }, [attempt])

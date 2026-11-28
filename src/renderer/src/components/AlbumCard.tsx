@@ -1,3 +1,4 @@
+import { useT } from '../hooks/useT'
 import type { Album } from '../utils/library'
 import { displayAlbum, displayArtist } from '../utils/library'
 import ArtworkThumb from './ArtworkThumb'
@@ -16,13 +17,15 @@ interface AlbumCardProps {
 }
 
 function AlbumCard({ album, showArtist = true, onOpen, onPlay }: AlbumCardProps): React.JSX.Element {
+  const t = useT()
+
   return (
     <div className="album-card">
       <button
         type="button"
         className="album-card__open"
         onClick={() => onOpen(album)}
-        aria-label={`Open album ${displayAlbum(album.title)}`}
+        aria-label={t.albums.open(displayAlbum(album.title))}
       >
         <span className="album-card__art">
           <ArtworkThumb src={album.artworkUrl} fluid />
@@ -31,7 +34,7 @@ function AlbumCard({ album, showArtist = true, onOpen, onPlay }: AlbumCardProps)
         <span className="album-card__title">{displayAlbum(album.title)}</span>
 
         <span className="album-card__meta">
-          {showArtist ? displayArtist(album.artist) : `${album.songs.length} songs`}
+          {showArtist ? displayArtist(album.artist) : t.count.songs(album.songs.length)}
           {album.year !== null && ` · ${album.year}`}
         </span>
       </button>
@@ -40,8 +43,8 @@ function AlbumCard({ album, showArtist = true, onOpen, onPlay }: AlbumCardProps)
         type="button"
         className="album-card__play"
         onClick={() => onPlay(album)}
-        aria-label={`Play album ${displayAlbum(album.title)}`}
-        title="Play"
+        aria-label={t.albums.play(displayAlbum(album.title))}
+        title={t.common.play}
       >
         <PlayIcon size={20} />
       </button>

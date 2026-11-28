@@ -7,12 +7,12 @@ import SongList from '../components/SongList'
 import { SortAscendingIcon, SortDescendingIcon } from '../components/icons'
 import type { Player } from '../hooks/usePlayer'
 import { usePersistentState } from '../hooks/usePersistentState'
+import { useT } from '../hooks/useT'
 import type { LibraryItem } from '../types'
 import {
   createSongMatcher,
   formatTotalDuration,
-  pluralize,
-  SORT_OPTIONS,
+  SORT_KEYS,
   sortSongs,
   totalDuration,
   type SortDirection,
@@ -36,7 +36,7 @@ function isSongSort(value: unknown): value is SongSort {
 
   return (
     typeof sort === 'object' && sort !== null &&
-    SORT_OPTIONS.some((option) => option.key === sort.key) &&
+    SORT_KEYS.includes(sort.key) &&
     (sort.direction === 'asc' || sort.direction === 'desc')
   )
 }
@@ -61,6 +61,7 @@ function SongsView({
   onImportFolder
 }: SongsViewProps): React.JSX.Element {
 
+  const t = useT()
   const [query, setQuery] = useState('')
 
   // Ô nhập cập nhật ngay; việc lọc (nặng với thư viện lớn) chạy sau, không chặn gõ phím
@@ -89,14 +90,14 @@ function SongsView({
   )
 
   const subtitle = deferredQuery.trim()
-    ? `${visible.length} of ${pluralize(songs.length, 'song')}`
+    ? t.songs.filtered(visible.length, songs.length)
     : songs.length > 0
-      ? `${pluralize(songs.length, 'song')} · ${formatTotalDuration(totalDuration(songs))}`
+      ? `${t.count.songs(songs.length)} · ${formatTotalDuration(totalDuration(songs))}`
       : null
 
   return (
     <>
-      <PageHeader title="Songs" subtitle={subtitle}>
+      <PageHeader title={t.songs.title} subtitle={subtitle}>
         <ImportButton importing={importing} onImportFiles={onImportFiles} onImportFolder={onImportFolder} />
       </PageHeader>
 
@@ -105,16 +106,16 @@ function SongsView({
           <PlayButtons songs={visible} onPlayAll={player.playAll} />
 
           <div className="view-toolbar__right">
-            <SearchBox value={query} onChange={setQuery} placeholder="Search songs, artists, albums" />
+            <SearchBox value={query} onChange={setQuery} placeholder={t.songs.searchPlaceholder} />
 
             <label className="select">
-              <span className="visually-hidden">Sort by</span>
+              <span className="visually-hidden">{t.songs.sortBy}</span>
               <select
                 value={sort.key}
                 onChange={(event) => setSort({ ...sort, key: event.target.value as SortKey })}
               >
-                {SORT_OPTIONS.map((option) => (
-                  <option key={option.key} value={option.key}>{option.label}</option>
+                {SORT_KEYS.map((key) => (
+                  <option key={key} value={key}>{t.sort[key]}</option>
                 ))}
               </select>
             </label>
@@ -123,8 +124,8 @@ function SongsView({
               type="button"
               className="icon-button"
               onClick={() => setSort({ ...sort, direction: sort.direction === 'asc' ? 'desc' : 'asc' })}
-              aria-label={sort.direction === 'asc' ? 'Sort ascending' : 'Sort descending'}
-              title={sort.direction === 'asc' ? 'Ascending' : 'Descending'}
+              aria-label={sort.direction === 'asc' ? t.songs.sortAscending : t.songs.sortDescending}
+              title={sort.direction === 'asc' ? t.songs.ascending : t.songs.descending}
             >
               {sort.direction === 'asc' ? <SortAscendingIcon size={18} /> : <SortDescendingIcon size={18} />}
             </button>
@@ -141,25 +142,24 @@ function SongsView({
           {...handlers}
         />
       ) : !loaded ? (
-        <div className="empty-state text-muted">Loading library…</div>
+        <div className="empty-state text-muted">{t.songs.loading}</div>
       ) : songs.length === 0 ? (
         <div className="empty-state">
-          <div className="empty-state__title">Your library is empty</div>
+          <div className="empty-state__title">{t.songs.emptyTitle}</div>
           <p className="text-muted">
-            Import music files or a whole folder — or just drag them into this window.
-            Songs play straight from your disk; nothing is uploaded.
+            {t.songs.emptyHint}
           </p>
           <div className="play-buttons">
             <button type="button" className="button button--primary" onClick={onImportFiles} disabled={importing}>
-              Import files
+              {t.songs.importFiles}
             </button>
             <button type="button" className="button" onClick={onImportFolder} disabled={importing}>
-              Import folder
+              {t.songs.importFolder}
             </button>
           </div>
         </div>
       ) : (
-        <div className="empty-state text-muted">No songs match &ldquo;{query}&rdquo;.</div>
+        <div className="empty-state text-muted">{t.songs.noMatch(query)}</div>
       )}
     </>
   )
