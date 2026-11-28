@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { PlaybackSnapshot } from '../../../shared/types'
 import { audioService, type AudioStatus } from '../services/audioService'
+import { listenedDelta, playCountThreshold } from '../services/listening'
 import * as Q from '../services/queue'
 import type { LibraryItem, Notify } from '../types'
 import { useAudioValue } from './useAudioValue'
@@ -84,7 +85,10 @@ export interface Player {
 export function usePlayer(
   songs: LibraryItem[],
   libraryLoaded: boolean,
-  notify: Notify
+  notify: Notify,
+
+  // Gọi một lần cho mỗi lượt nghe đủ lâu (xem services/listening.ts)
+  onPlayCounted?: (filePath: string) => void
 ): Player {
 
   const [queue, setQueueState] = useState<Q.QueueState>(Q.initialQueueState)
@@ -99,6 +103,19 @@ export function usePlayer(
   const queueRef = useRef(queue)
   const songsRef = useRef(songs)
   const notifyRef = useRef(notify)
+
+  const onPlayCountedRef = useRef(onPlayCounted)
+
+  useEffect(() => {
+    onPlayCountedRef.current = onPlayCounted
+  }, [onPlayCounted])
+
+  // Lượt nghe hiện tại: đã nghe bao lâu (không tính đoạn tua), đã được đếm chưa
+  const listenRef = useRef({ filePath: null as string | null, listened: 0, lastTime: 0, counted: false })
+
+  const startListening = useCallback((filePath: string | null): void => {
+    listenRef.current = { filePath, listened: 0, lastTime: 0, counted: false }
+  }, [])
 
   // Chưa khôi phục xong thì KHÔNG được lưu — sẽ ghi đè trạng thái cũ bằng state rỗng
   const restoredRef = useRef(false)
@@ -147,6 +164,9 @@ export function usePlayer(
   const startPlayback = useCallback(async (filePath: string): Promise<void> => {
     const song = songsRef.current.find((item) => item.filePath === filePath)
 
+    // Mỗi lần bắt đầu phát một bài = một lượt nghe mới
+    startListening(filePath)
+
     try {
       const source = await window.api.music.getAudioSource(filePath)
       await audioService.play(source)
@@ -154,7 +174,7 @@ export function usePlayer(
       console.error('Unable to play song:', playError)
       notifyRef.current(`"${song?.title ?? 'This song'}" could not be played.`)
     }
-  }, [])
+  }, [startListening])
 
   // Chuyển sang state mới và phát bài `current` của nó
   const goTo = useCallback(
@@ -281,6 +301,8 @@ export function usePlayer(
         if (!next) return
 
         if (next === queueRef.current) {
+          // Repeat one: nghe lại từ đầu = lượt nghe mới
+          startListening(next.current)
           audioService.seek(0)
           void audioService.resume()
           return
@@ -288,7 +310,30 @@ export function usePlayer(
 
         goTo(next)
       }),
-    [getLibrary, goTo]
+    [getLibrary, goTo, startListening]
+  )
+
+  // Đếm lượt nghe: cộng dồn thời gian phát thật, bỏ qua đoạn tua
+  useEffect(
+    () =>
+      audioService.onChange(() => {
+        const session = listenRef.current
+        const audio = audioService.getSnapshot()
+
+        if (session.counted || !session.filePath || session.filePath !== queueRef.current.current) return
+
+        if (audio.status === 'playing') {
+          session.listened += listenedDelta(session.lastTime, audio.currentTime)
+        }
+
+        session.lastTime = audio.currentTime
+
+        if (session.listened >= playCountThreshold(audio.duration)) {
+          session.counted = true
+          onPlayCountedRef.current?.(session.filePath)
+        }
+      }),
+    []
   )
 
   // ========================================
@@ -447,6 +492,14 @@ export function usePlayer(
         try {
           const source = await window.api.music.getAudioSource(currentSong.filePath)
           audioService.load(source, snapshot.position)
+
+          // Nghe tiếp bài khôi phục cũng là một lượt nghe, tính từ vị trí đã lưu
+          listenRef.current = {
+            filePath: currentSong.filePath,
+            listened: 0,
+            lastTime: snapshot.position,
+            counted: false
+          }
         } catch (loadError) {
           console.error('Cannot restore last song:', loadError)
           setQueue({ ...restored, current: null })

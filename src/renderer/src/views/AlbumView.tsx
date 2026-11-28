@@ -68,7 +68,7 @@ function AlbumView({ album, player, handlers, onBack, onOpenArtist }: AlbumViewP
         songs={album.songs}
         currentFilePath={player.currentSong?.filePath ?? null}
         isPlaying={player.isPlaying}
-        showAlbum={false}
+        secondaryColumn={null}
         numbering="track"
         onToggle={handleToggle}
         {...handlers}

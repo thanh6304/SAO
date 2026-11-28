@@ -61,7 +61,11 @@ src/
 │       ├── artworkLookupService.ts    # điều phối: tìm → chấm điểm → tải ảnh → ArtworkLookupResult
 │       ├── libraryService.ts          # thư viện: library.json + cache ảnh, nguồn sự thật duy nhất
 │       ├── playbackStateService.ts    # playback.json: bài đang nghe, vị trí, hàng đợi, chế độ
-│       └── taskbarService.ts          # nút Previous/Play/Next trên taskbar Windows + tiêu đề cửa sổ
+│       ├── taskbarService.ts          # nút Previous/Play/Next trên taskbar Windows + tiêu đề cửa sổ
+│       ├── playlistService.ts         # playlists.json: playlist + Yêu thích
+│       ├── statsService.ts            # stats.json: lịch sử nghe + số lần nghe
+│       ├── m3uService.ts              # đọc / ghi playlist .m3u / .m3u8
+│       └── jsonStore.ts               # helper: file JSON trong userData, ghi atomic — DÙNG cho service mới
 ├── shared/
 │   └── types.ts                 # type dùng chung main/preload/renderer — CHỈ type, không runtime
 ├── preload/
@@ -74,18 +78,21 @@ src/
         ├── types.ts                 # type riêng renderer (LibraryItem, Notify...)
         ├── hooks/
         │   ├── useLibrary.ts        # thư viện: load, import, remove, tìm / chọn ảnh bìa
+        │   ├── useCollections.ts    # playlist, Yêu thích, lịch sử nghe (bản sao của dữ liệu ở main)
         │   ├── usePlayer.ts         # phát nhạc + hàng đợi + lưu / khôi phục trạng thái phát
         │   ├── useSystemMediaControls.ts # Media Session (phím media, SMTC) + nút taskbar
         │   ├── useKeyboardShortcuts.ts   # phím tắt trong app (danh sách trong file)
         │   ├── useAudioValue.ts     # đọc 1 giá trị từ audioService (useSyncExternalStore)
         │   └── useToasts.ts
-        ├── views/                   # SongsView, AlbumsView, AlbumView, ArtistsView, ArtistView
+        ├── views/                   # SongsView, AlbumsView, AlbumView, ArtistsView, ArtistView,
+        │                            # PlaylistView, LikedView, RecentView
         ├── components/              # Sidebar, PageHeader, SearchBox, ImportButton, SongList, SongRow,
         │                            # AlbumCard, ArtistCard, DropOverlay, PlayerBar,
         │                            # ArtworkPicker, ArtworkThumb, ToastStack, icons,
         │                            # QueuePanel, ContextMenu
         ├── services/audioService.ts # bọc <audio>, tách khỏi React
         ├── services/queue.ts        # logic hàng đợi / shuffle / repeat — HÀM THUẦN, có test
+        ├── services/listening.ts    # khi nào tính là "một lần nghe" — HÀM THUẦN, có test
         ├── utils/format.ts
         ├── utils/library.ts         # tìm kiếm (bỏ dấu), sắp xếp, gom album / nghệ sĩ — HÀM THUẦN
         └── assets/main.css          # theme SAO — mọi màu là CSS variable trong :root
@@ -154,6 +161,11 @@ Các bất biến (invariant) phải giữ:
   lưu — chỉ gọi `library:import` (main mở dialog) hoặc thao tác trên bài đã có
   (`assertLibraryPath`). Nếu renderer ghi được vào `library.json`, nó có thể chèn đường dẫn
   tuỳ ý để lần khởi động sau được tự cấp quyền.
+- **Playlist / Yêu thích / lượt nghe chỉ chứa bài CÓ TRONG THƯ VIỆN** (`libraryPathList`,
+  `assertLibraryPath` ở main). Chúng không bao giờ là nguồn cấp quyền phát. Xoá bài khỏi
+  thư viện → main tự dọn khỏi playlist / Yêu thích / lịch sử (`library:remove`).
+- Import M3U: người dùng chọn file .m3u qua dialog → các bài liệt kê trong đó được coi là lựa
+  chọn của người dùng và được import (chỉ file nhạc; không cho M3U kéo theo cả thư mục).
 - `playback.json` chứa đường dẫn do **renderer** gửi lên → main chỉ lưu / trả lại, **không bao
   giờ** dùng nó để cấp quyền phát. Khôi phục bài vẫn đi qua `music:get-audio-source`.
 - Dữ liệu đọc từ `library.json` coi như không tin cậy (file có thể bị sửa tay):
@@ -195,7 +207,7 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
 
 ---
 
-## 6. Trạng thái hiện tại (cập nhật 2026-11-28, sau Phase 5)
+## 6. Trạng thái hiện tại (cập nhật 2026-11-28, sau Phase 6)
 
 ### Đã xong và chạy được
 
@@ -228,8 +240,15 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
   thể loại / album artist; import file, thư mục (đệ quy) hoặc kéo thả, có thanh tiến độ;
   tự đọc lại file bị sửa tag (so kích thước + thời điểm sửa) mỗi lần mở app;
   menu chuột phải có Go to album / Go to artist; quay lại bằng Alt+← hoặc nút Back chuột.
+- **Playlist** (Phase 6): tạo / đổi tên / xoá, thêm bài (menu chuột phải → hộp thoại chọn hoặc
+  tạo playlist), không thêm trùng, sắp xếp bằng kéo thả hoặc Alt+↑/↓, "Remove from this
+  playlist", xuất / nhập .m3u8. **Liked Songs** (nút ♥ trên dòng, player bar, phím L).
+  **Recently played + Most played**: một lượt nghe = nghe thật ≥ 30 giây (hoặc nửa bài ngắn),
+  tua qua không tính. Mọi lượt import (kể cả M3U) đều kết thúc bằng tín hiệu "xong" từ main.
 - IPC: `library:get | import | import-folder | import-dropped | refresh | remove | set-artwork |
 reject-artwork`, `library:import-progress` (main → renderer),
+  `playlists:get | create | rename | delete | add-songs | remove-song | move-song | export-m3u |
+import-m3u`, `liked:set`, `stats:get | record-play | clear-recent`,
   `music:get-audio-source | match-artwork`, `playback:get | save` (invoke),
   `playback:save-on-exit`, `player:status` (renderer → main, send),
   `player:command` (main → renderer), `system:ping`.
@@ -238,24 +257,38 @@ reject-artwork`, `library:import-progress` (main → renderer),
 
 1. ~~Rò rỉ `audioSources`~~ — đã sửa: cấp token mới thì xoá token cũ; xoá bài thì thu hồi
    quyền + token.
-2. Toàn bộ ảnh bìa được gửi sang renderer dạng base64 lúc mở app. Ổn với vài trăm bài; với
+2. libraryService / playbackStateService có code ghi file riêng, viết trước `jsonStore` — nên
+   chuyển sang `jsonStore` khi đụng tới.
+3. Toàn bộ ảnh bìa được gửi sang renderer dạng base64 lúc mở app. Ổn với vài trăm bài; với
    thư viện hàng nghìn bài nên chuyển sang custom protocol `sao-artwork://<hash>`
    (thêm vào `img-src` của CSP — đây là scheme nội bộ, không phải nới cho https).
-3. ~~`App.tsx` 600 dòng inline style~~ — đã tách ở Phase 3.
-4. Bài đã import trước Phase 3 vẫn giữ title có đuôi file (vd. `Lilac.mp3`) khi file không có
+4. ~~`App.tsx` 600 dòng inline style~~ — đã tách ở Phase 3.
+5. Bài đã import trước Phase 3 vẫn giữ title có đuôi file (vd. `Lilac.mp3`) khi file không có
    tag title. Bài import mới thì đã bỏ đuôi. Sẽ hết khi có "làm mới metadata" (Phase 5).
-5. (Phần ảnh bìa — đang tạm dừng) Picker có thể hiện "Possible match · 100%" cạnh
+6. (Phần ảnh bìa — đang tạm dừng) Picker có thể hiện "Possible match · 100%" cạnh
    "High match · 94%": `score` là % trên các trường _so được_, còn `high` cần ≥ 2 trường khớp.
    Bài không có artist/album chỉ khớp title vẫn ra 100%. Gây khó hiểu cho người dùng.
-6. Chưa có test tự động.
-7. ```420 warning Prettier~~ — đã giải quyết: Prettier bỏ khỏi code TS/TSX, thay bằng
+7. Chưa có test tự động.
+8. ```420 warning Prettier~~ — đã giải quyết: Prettier bỏ khỏi code TS/TSX, thay bằng
    rule ESLint Stylistic khớp house style. Lint hiện 0 warning.
    ```
-8. Bài không có tag artist gần như luôn ra `multiple` — đúng theo thiết kế (không đủ thông
+9. Bài không có tag artist gần như luôn ra `multiple` — đúng theo thiết kế (không đủ thông
    tin để tự quyết), nhưng với thư viện tag kém thì người dùng phải chọn tay nhiều.
-9. Cùng một tên bài import nhiều file sẽ gọi MusicBrainz nhiều lần — chưa cache theo query.
+10. Cùng một tên bài import nhiều file sẽ gọi MusicBrainz nhiều lần — chưa cache theo query.
 
-### Kiểm thử tự động UI (đã dùng ở Phase 3–4)
+### ⚠ Chuỗi escape bị biến đổi khi ghi file (đã gặp ở Phase 6)
+
+Khi ghi code qua công cụ (heredoc, sed, node -e, kể cả Edit tool), chuỗi escape nằm TRONG nội dung
+gửi đi có thể bị diễn giải trước khi tới file: dấu gạch ngược + "u" + 4 chữ số hex trở thành ký
+tự thật (vd. BOM vô hình), hai dấu gạch ngược bị gộp thành một, gạch ngược + "r" trong sed trở
+thành ký tự xuống dòng. Hậu quả: regex sai lặng lẽ, ký tự vô hình lẫn vào code.
+
+- Ký tự đặc biệt trong code: dùng `String.fromCharCode(0xfeff)` thay vì viết escape (xem m3uService).
+- Sau khi ghi file có nhiều dấu gạch ngược: kiểm tra lại bằng Grep, đừng tin nội dung đã gửi.
+- `npm run lint` bắt được ký tự lạ (no-irregular-whitespace) — luôn chạy.
+- Script dài: viết ra file bằng Write tool rồi chạy, thay vì nhồi vào `node -e`.
+
+### Kiểm thử tự động UI (đã dùng ở Phase 3–6)
 
 - Build (`npx electron-vite build`) rồi chạy `electron <script>.cjs`: script gọi
   `app.setPath('userData', <bản sao>)` rồi `require('out/main/index.js')`, sau đó điều khiển
@@ -269,7 +302,12 @@ reject-artwork`, `library:import-progress` (main → renderer),
   file / thư mục: thay `dialog.showOpenDialog` trong script test (không điều khiển được dialog thật).
 - `scrollIntoView` phát sự kiện scroll ở khung hình sau → nếu click chuột phải ngay, ContextMenu
   mở rồi bị scroll đóng. Chờ ~400ms sau khi cuộn.
-- Kịch bản test hàng đợi (57 case), tiện ích thư viện (24 case), e2e Phase 4 (28) và Phase 5 (38)
+- Test lượt nghe: tăng playbackRate lên 4 (patch `HTMLMediaElement.prototype.play`) — bộ đếm
+  tính theo thời gian BÀI nên 30 giây bài ≈ 8 giây thật.
+- File mẫu cắt ngắn giữ header thời lượng của file gốc (292 giây cho ~25 giây âm thanh): tua quá
+  phần dữ liệu thật → lỗi code=2. Đó là lỗi của dữ liệu mẫu, không phải của app (đã kiểm chứng).
+- Kịch bản test hàng đợi (57 case), tiện ích thư viện (24), lượt nghe + M3U (21), e2e Phase 4 (28),
+  Phase 5 (38), Phase 6 (45)
   hiện nằm ngoài repo — chuyển thành Vitest / Playwright ở Phase 7.
 
 ### Kiến thức về music-metadata v13 (đã kiểm chứng)
@@ -368,13 +406,15 @@ Nền móng cho mọi phase sau: các view Album / Artist / Playlist cần có c
 - [ ] **Kiểm tra tay**: kéo thả thật từ File Explorer, hộp thoại chọn thư mục thật, import thư
       mục lớn (vài nghìn bài) — tự động chỉ thử được với 6 bài mẫu và dialog giả lập
 
-### Phase 6 — Playlist
+### Phase 6 — Playlist ✅
 
-- [ ] Tạo / đổi tên / xoá playlist; thêm / bỏ / sắp xếp lại bài
-- [ ] Yêu thích (Liked songs)
-- [ ] Nghe gần đây + đếm số lần phát
-- [ ] Lưu playlist trong userData (main sở hữu, giống library — xem mục 4)
-- [ ] (Tuỳ chọn) Import / export M3U
+- [x] Tạo / đổi tên / xoá playlist; thêm / bỏ / sắp xếp lại bài
+- [x] Yêu thích (Liked songs)
+- [x] Nghe gần đây + đếm số lần phát
+- [x] Lưu playlist trong userData (main sở hữu, giống library — xem mục 4)
+- [x] Import / export M3U (.m3u8, UTF-8, đường dẫn tuyệt đối)
+- [ ] **Kiểm tra tay**: hộp thoại lưu / mở file M3U thật; mở file .m3u8 đã xuất bằng VLC hoặc
+      foobar2000 — tự động chỉ kiểm được nội dung file
 
 ### Phase 7 — Chất lượng & phát hành
 

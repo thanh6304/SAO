@@ -5,6 +5,8 @@ import { formatDuration } from '../utils/format'
 import { displayArtist } from '../utils/library'
 import ArtworkThumb from './ArtworkThumb'
 import {
+  HeartFilledIcon,
+  HeartIcon,
   MutedIcon,
   NextIcon,
   PauseIcon,
@@ -104,10 +106,12 @@ function VolumeControl(): React.JSX.Element {
 interface PlayerBarProps {
   player: Player
   queueOpen: boolean
+  isLiked: boolean
+  onToggleLike: () => void
   onToggleQueue: () => void
 }
 
-function PlayerBar({ player, queueOpen, onToggleQueue }: PlayerBarProps): React.JSX.Element {
+function PlayerBar({ player, queueOpen, isLiked, onToggleLike, onToggleQueue }: PlayerBarProps): React.JSX.Element {
   const song = player.currentSong
   const hasSong = song !== undefined
 
@@ -126,6 +130,19 @@ function PlayerBar({ player, queueOpen, onToggleQueue }: PlayerBarProps): React.
             <div className="player-bar__artist">{song ? displayArtist(song.artist) : 'Pick a song to start listening'}</div>
           )}
         </div>
+
+        {hasSong && (
+          <button
+            type="button"
+            className={`icon-button song-row__like${isLiked ? ' is-active' : ''}`}
+            onClick={onToggleLike}
+            aria-pressed={isLiked}
+            aria-label={isLiked ? 'Remove from Liked Songs' : 'Add to Liked Songs'}
+            title={`${isLiked ? 'Remove from' : 'Add to'} Liked Songs (L)`}
+          >
+            {isLiked ? <HeartFilledIcon size={18} /> : <HeartIcon size={18} />}
+          </button>
+        )}
       </div>
 
       {/* Điều khiển */}

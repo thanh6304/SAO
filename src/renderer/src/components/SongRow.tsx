@@ -2,25 +2,46 @@ import { memo } from 'react'
 
 import type { LibraryItem } from '../types'
 import { formatDuration } from '../utils/format'
-import { displayAlbum, displayArtist } from '../utils/library'
+import { displayArtist } from '../utils/library'
 import ArtworkThumb from './ArtworkThumb'
-import { MoreIcon, PlayIcon, WarningIcon } from './icons'
+import { HeartFilledIcon, HeartIcon, MoreIcon, PlayIcon, WarningIcon } from './icons'
 
 // ========================================
 // SONG ROW
 // memo: khi đổi bài, chỉ dòng cũ và dòng mới re-render
 // ========================================
 
+// Kéo thả để sắp xếp (playlist). Object phải ỔN ĐỊNH (useMemo) để memo có tác dụng.
+export interface ReorderHandlers {
+  start: (index: number) => void
+  over: (index: number) => void
+  drop: (index: number) => void
+  end: () => void
+  isActive: () => boolean
+
+  // Bàn phím: Alt + ↑ / ↓
+  moveBy: (index: number, delta: -1 | 1) => void
+}
+
 interface SongRowProps {
   song: LibraryItem
+  index: number
 
   // Số hiển thị ở cột đầu: số thứ tự trong danh sách, hoặc số track trong album
   number: string
-  showAlbum: boolean
+
+  // Cột thứ hai (album, số lần nghe...). null = ẩn cột.
+  secondaryText: string | null
+
   isCurrent: boolean
   isPlaying: boolean
+  isLiked: boolean
+
+  reorder?: ReorderHandlers
+  dragState?: 'dragging' | 'target' | null
 
   onToggle: (song: LibraryItem) => void
+  onToggleLike: (song: LibraryItem) => void
   onOpenMenu: (song: LibraryItem, x: number, y: number) => void
   onChooseArtwork: (song: LibraryItem) => void
   onRetryArtwork: (song: LibraryItem) => void
@@ -33,11 +54,16 @@ function stop(event: React.SyntheticEvent): void {
 
 function SongRow({
   song,
+  index,
   number,
-  showAlbum,
+  secondaryText,
   isCurrent,
   isPlaying,
+  isLiked,
+  reorder,
+  dragState = null,
   onToggle,
+  onToggleLike,
   onOpenMenu,
   onChooseArtwork,
   onRetryArtwork
@@ -47,7 +73,10 @@ function SongRow({
     'song-row',
     isCurrent && 'is-current',
     isCurrent && isPlaying && 'is-playing',
-    !song.available && 'is-missing'
+    !song.available && 'is-missing',
+    isLiked && 'is-liked',
+    dragState === 'dragging' && 'is-dragging',
+    dragState === 'target' && 'is-drop-target'
   ].filter(Boolean).join(' ')
 
   const label = !song.available
@@ -63,6 +92,22 @@ function SongRow({
       tabIndex={0}
       aria-label={label}
       aria-disabled={!song.available}
+      draggable={reorder !== undefined}
+      onDragStart={reorder && ((event) => {
+        event.dataTransfer.effectAllowed = 'move'
+        reorder.start(index)
+      })}
+      onDragOver={reorder && ((event) => {
+        if (!reorder.isActive()) return
+
+        event.preventDefault()
+        reorder.over(index)
+      })}
+      onDrop={reorder && ((event) => {
+        event.preventDefault()
+        reorder.drop(index)
+      })}
+      onDragEnd={reorder?.end}
       onClick={() => onToggle(song)}
       onContextMenu={(event) => {
         event.preventDefault()
@@ -76,6 +121,12 @@ function SongRow({
         }
       }}
       onKeyDown={(event) => {
+        if (reorder && event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+          event.preventDefault()
+          reorder.moveBy(index, event.key === 'ArrowUp' ? -1 : 1)
+          return
+        }
+
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
           onToggle(song)
@@ -145,7 +196,22 @@ function SongRow({
         </span>
       </span>
 
-      {showAlbum && <span className="song-row__album">{displayAlbum(song.album)}</span>}
+      {secondaryText !== null && <span className="song-row__album">{secondaryText}</span>}
+
+      <button
+        type="button"
+        className={`icon-button song-row__like${isLiked ? ' is-active' : ''}`}
+        aria-label={isLiked ? `Remove ${song.title} from Liked Songs` : `Add ${song.title} to Liked Songs`}
+        aria-pressed={isLiked}
+        title={isLiked ? 'Remove from Liked Songs' : 'Add to Liked Songs'}
+        onClick={(event) => {
+          stop(event)
+          onToggleLike(song)
+        }}
+        onKeyDown={stop}
+      >
+        {isLiked ? <HeartFilledIcon size={16} /> : <HeartIcon size={16} />}
+      </button>
 
       <span className="song-row__duration">{formatDuration(song.duration)}</span>
 

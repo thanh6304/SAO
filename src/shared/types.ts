@@ -145,3 +145,56 @@ export interface ImportProgress {
   done: number
   total: number
 }
+
+// ========================================
+// 5. PLAYLISTS & LISTENING STATS
+// ========================================
+
+export interface Playlist {
+  id: string
+  name: string
+
+  // Đường dẫn bài, theo thứ tự trong playlist. Chỉ gồm bài CÓ TRONG THƯ VIỆN (main kiểm tra).
+  songs: string[]
+
+  createdAt: number
+  updatedAt: number
+}
+
+export interface PlaylistsState {
+  playlists: Playlist[]
+
+  // Bài yêu thích, theo thứ tự bấm thích (cũ → mới)
+  liked: string[]
+}
+
+export interface PlayRecord {
+  filePath: string
+  playedAt: number
+}
+
+export interface ListeningStats {
+  // Lần nghe gần đây, mới → cũ (giới hạn số lượng)
+  recent: PlayRecord[]
+
+  // Số lần nghe mỗi bài
+  playCounts: Record<string, number>
+}
+
+// Kết quả thêm bài vào playlist
+export interface AddToPlaylistResult {
+  playlist: Playlist
+  added: number
+
+  // Bài đã có sẵn trong playlist, không thêm trùng
+  duplicates: number
+}
+
+// Kết quả import playlist M3U
+export interface M3uImportResult {
+  playlist: Playlist | null
+  import: ImportResult
+
+  // Dòng trong file .m3u trỏ tới file không tồn tại / không phải nhạc
+  missing: number
+}

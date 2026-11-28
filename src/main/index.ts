@@ -45,12 +45,32 @@ import {
 
 import { parsePlayerStatus, updateTaskbar } from './services/taskbarService'
 
-import type { PlayerCommand } from '../shared/types'
+import type { M3uImportResult, PlayerCommand } from '../shared/types'
+
+import {
+  addSongsToPlaylist,
+  cleanPlaylistName,
+  createPlaylist,
+  deletePlaylist,
+  forgetSongsInPlaylists,
+  getPlaylist,
+  getPlaylistsState,
+  initPlaylists,
+  movePlaylistSong,
+  removeSongFromPlaylist,
+  renamePlaylist,
+  setLiked
+} from './services/playlistService'
+
+import { clearRecent, forgetSongsInStats, getStats, initStats, recordPlay } from './services/statsService'
+
+import { buildM3u, MAX_M3U_BYTES, parseM3u } from './services/m3uService'
 
 import {
   addSongs,
   getLibrarySongs,
   getStoredFilePaths,
+  getStoredSongs,
   getStoredStamp,
   hasSong,
   initLibrary,
@@ -172,6 +192,16 @@ function createProgressReporter(sender: WebContents): (progress: ImportProgress,
 // `selectedPaths` PHẢI đến từ lựa chọn của người dùng (dialog hoặc file thật được thả vào) —
 // mọi file nhạc tìm thấy bên trong sẽ được cấp quyền phát.
 async function importPaths(selectedPaths: string[], sender: WebContents): Promise<ImportResult> {
+  try {
+    return await runImport(selectedPaths, sender)
+  } finally {
+    // Báo "xong" ở MỌI đường import (nút, kéo thả, M3U...) kể cả khi lỗi —
+    // nếu để từng nơi gọi tự xoá thanh tiến độ, sẽ có nơi quên (đã xảy ra với M3U)
+    if (!sender.isDestroyed()) sender.send('library:import-progress', null)
+  }
+}
+
+async function runImport(selectedPaths: string[], sender: WebContents): Promise<ImportResult> {
 
   const result = emptyImportResult()
   const report = createProgressReporter(sender)
@@ -233,6 +263,15 @@ function assertLibraryPath(filePath: unknown): string {
   }
 
   return filePath
+}
+
+// Danh sách đường dẫn từ renderer → chỉ giữ bài có trong thư viện
+function libraryPathList(value: unknown, limit = 10_000): string[] {
+  if (!Array.isArray(value) || value.length > limit) {
+    throw new Error('Invalid song list')
+  }
+
+  return value.filter((item): item is string => typeof item === 'string' && hasSong(item))
 }
 
 
@@ -306,8 +345,11 @@ app.whenReady().then(async () => {
 
   electronApp.setAppUserModelId('com.electron')
 
-  // Đọc thư viện đã lưu trước khi mở cửa sổ
+  // Đọc thư viện đã lưu trước khi mở cửa sổ.
+  // Playlist / thống kê đọc SAU thư viện: bài không còn trong thư viện bị bỏ.
   await initLibrary()
+  await initPlaylists(hasSong)
+  await initStats(hasSong)
 
   protocol.handle('sao-audio', async (request) => {
     const token = new URL(request.url).hostname
@@ -523,6 +565,10 @@ app.whenReady().then(async () => {
       }
     }
 
+    // Bỏ khỏi playlist, Yêu thích, lịch sử nghe
+    await forgetSongsInPlaylists(removed)
+    await forgetSongsInStats(removed)
+
     return removed
   })
 
@@ -547,6 +593,131 @@ app.whenReady().then(async () => {
   ipcMain.handle('library:reject-artwork', async (_, filePath: unknown) => {
 
     await markArtworkNotFound(assertLibraryPath(filePath))
+  })
+
+
+  // ========================================
+  // IPC: PLAYLISTS, LIKED, STATS
+  // Mọi đường dẫn từ renderer phải là bài CÓ TRONG THƯ VIỆN (libraryPathList / assertLibraryPath)
+  // ========================================
+
+  ipcMain.handle('playlists:get', () => getPlaylistsState())
+
+  ipcMain.handle('playlists:create', (_, name: unknown, songs: unknown) =>
+    createPlaylist(name, songs === undefined ? [] : libraryPathList(songs), hasSong)
+  )
+
+  ipcMain.handle('playlists:rename', (_, id: unknown, name: unknown) => renamePlaylist(id, name))
+
+  ipcMain.handle('playlists:delete', (_, id: unknown) => deletePlaylist(id))
+
+  ipcMain.handle('playlists:add-songs', (_, id: unknown, songs: unknown) =>
+    addSongsToPlaylist(id, libraryPathList(songs), hasSong)
+  )
+
+  ipcMain.handle('playlists:remove-song', (_, id: unknown, filePath: unknown) =>
+    removeSongFromPlaylist(id, filePath)
+  )
+
+  ipcMain.handle('playlists:move-song', (_, id: unknown, from: unknown, to: unknown) =>
+    movePlaylistSong(id, from, to)
+  )
+
+  ipcMain.handle('liked:set', (_, filePath: unknown, liked: unknown) =>
+    setLiked(assertLibraryPath(filePath), liked === true)
+  )
+
+  ipcMain.handle('stats:get', () => getStats())
+
+  ipcMain.handle('stats:record-play', (_, filePath: unknown) => recordPlay(assertLibraryPath(filePath)))
+
+  ipcMain.handle('stats:clear-recent', () => clearRecent())
+
+  // Xuất playlist ra file .m3u8 (mở được bằng VLC, foobar2000...)
+  ipcMain.handle('playlists:export-m3u', async (event, id: unknown) => {
+
+    const playlist = getPlaylist(id)
+    const window = BrowserWindow.fromWebContents(event.sender)
+    const safeName = playlist.name.replace(/[\\/:*?"<>|]+/g, '_')
+
+    const options = {
+      title: 'Export Playlist',
+      defaultPath: join(app.getPath('music'), `${safeName}.m3u8`),
+      filters: [{ name: 'M3U Playlist', extensions: ['m3u8', 'm3u'] }]
+    }
+
+    const result = window
+      ? await dialog.showSaveDialog(window, options)
+      : await dialog.showSaveDialog(options)
+
+    if (result.canceled || !result.filePath) return false
+
+    const songs = getStoredSongs(playlist.songs)
+    const byPath = new Map(songs.map((song) => [song.filePath, song]))
+
+    const content = buildM3u(
+      playlist.songs.flatMap((filePath) => {
+        const song = byPath.get(filePath)
+
+        return song
+          ? [{
+            filePath,
+            title: song.title,
+            artist: song.artist === 'Unknown' ? null : song.artist,
+            duration: song.duration
+          }]
+          : []
+      })
+    )
+
+    await fs.writeFile(result.filePath, content, 'utf8')
+
+    return true
+  })
+
+  // Nhập playlist từ file .m3u / .m3u8: bài chưa có trong thư viện sẽ được import luôn.
+  // Người dùng tự chọn file M3U → các bài liệt kê trong đó coi như được người dùng chọn.
+  ipcMain.handle('playlists:import-m3u', async (event): Promise<M3uImportResult | null> => {
+
+    const result = await dialog.showOpenDialog({
+      title: 'Import Playlist',
+      properties: ['openFile'],
+      filters: [{ name: 'M3U Playlist', extensions: ['m3u8', 'm3u'] }]
+    })
+
+    if (result.canceled || result.filePaths.length === 0) return null
+
+    const m3uPath = result.filePaths[0]
+    const stats = await fs.stat(m3uPath)
+
+    if (stats.size > MAX_M3U_BYTES) {
+      throw new Error('Playlist file is too large')
+    }
+
+    // 1. Đọc danh sách, chỉ giữ file nhạc (không cho M3U kéo theo cả thư mục)
+    const { paths, skipped } = parseM3u(await fs.readFile(m3uPath, 'utf8'), m3uPath)
+    const audioPaths = paths.filter((filePath) => supportedAudioExtensions.has(extname(filePath).toLowerCase()))
+
+    // 2. Import bài chưa có trong thư viện
+    const importResult = await importPaths(audioPaths, event.sender)
+
+    // 3. Đường dẫn trong M3U → đường dẫn thật trong thư viện (giữ thứ tự)
+    const songs: string[] = []
+
+    for (const filePath of audioPaths) {
+      const realPath = await fs.realpath(filePath).catch(() => null)
+
+      if (realPath && hasSong(realPath)) songs.push(realPath)
+    }
+
+    const missing = paths.length - songs.length + skipped
+    const name = cleanPlaylistName(basename(m3uPath, extname(m3uPath))) ?? 'Imported playlist'
+
+    const playlist = songs.length > 0
+      ? await createPlaylist(name, songs, hasSong)
+      : null
+
+    return { playlist, import: importResult, missing }
   })
 
 

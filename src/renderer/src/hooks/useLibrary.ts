@@ -43,6 +43,9 @@ export interface Library {
   importFiles: () => Promise<void>
   importFolder: () => Promise<void>
   importDropped: (files: File[]) => Promise<void>
+
+  // Bài main vừa import qua đường khác (vd. import playlist M3U)
+  addImported: (songs: LibrarySong[]) => void
   removeSong: (filePath: string) => Promise<boolean>
 
   findArtwork: (filePath: string) => Promise<void>
@@ -285,6 +288,21 @@ export function useLibrary(notify: Notify): Library {
     [runImport]
   )
 
+  const addImported = useCallback(
+    (newSongs: LibrarySong[]): void => {
+      const added = newSongs.map(toLibraryItem)
+
+      setSongs((currentSongs) => {
+        const known = new Set(currentSongs.map((song) => song.filePath))
+
+        return [...currentSongs, ...added.filter((song) => !known.has(song.filePath))]
+      })
+
+      added.filter(needsArtworkLookup).forEach((song) => void findArtwork(song.filePath))
+    },
+    [findArtwork]
+  )
+
   // Xoá bài khỏi thư viện (không xoá file trên ổ đĩa)
   const removeSong = useCallback(async (filePath: string): Promise<boolean> => {
     try {
@@ -310,6 +328,7 @@ export function useLibrary(notify: Notify): Library {
     importFiles,
     importFolder,
     importDropped,
+    addImported,
     removeSong,
     findArtwork,
     selectArtwork,

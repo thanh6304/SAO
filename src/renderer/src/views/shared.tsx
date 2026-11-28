@@ -7,6 +7,8 @@ import type { LibraryItem } from '../types'
 
 // Thao tác trên dòng bài — App cung cấp, các view chuyển xuống SongList
 export interface SongHandlers {
+  liked: Set<string>
+  onToggleLike: (song: LibraryItem) => void
   onOpenMenu: (song: LibraryItem, x: number, y: number) => void
   onChooseArtwork: (song: LibraryItem) => void
   onRetryArtwork: (song: LibraryItem) => void

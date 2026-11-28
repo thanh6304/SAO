@@ -15,6 +15,7 @@ import type { Player } from './usePlayer'
 //   S              Shuffle
 //   R              Repeat (off → all → one)
 //   Q              Mở / đóng hàng đợi
+//   L              Thích / bỏ thích bài đang phát
 //   Ctrl + F       Tìm kiếm
 //   Alt + ←        Quay lại (xử lý trong App)
 
@@ -27,6 +28,7 @@ export const SHORTCUTS: Array<{ keys: string; action: string }> = [
   { keys: 'S', action: 'Shuffle' },
   { keys: 'R', action: 'Repeat' },
   { keys: 'Q', action: 'Show queue' },
+  { keys: 'L', action: 'Like current song' },
   { keys: 'Ctrl + F', action: 'Search' },
   { keys: 'Alt + ←', action: 'Back' }
 ]
@@ -52,6 +54,7 @@ function isActivatable(target: EventTarget | null): boolean {
 interface ShortcutActions {
   toggleQueue: () => void
   focusSearch: () => void
+  toggleLikeCurrent: () => void
 }
 
 export function useKeyboardShortcuts(player: Player, actions: ShortcutActions): void {
@@ -127,6 +130,10 @@ export function useKeyboardShortcuts(player: Player, actions: ShortcutActions): 
 
             case 'q':
               run(() => actionsRef.current.toggleQueue())
+              break
+
+            case 'l':
+              run(() => actionsRef.current.toggleLikeCurrent())
               break
           }
       }

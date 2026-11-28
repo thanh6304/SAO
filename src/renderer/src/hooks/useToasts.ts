@@ -10,6 +10,7 @@ export interface Toast {
 
 // Thời gian hiện thông báo trước khi tự ẩn
 const TOAST_DURATION_MS = 6000
+const MAX_TOASTS = 3
 
 let nextToastId = 1
 
@@ -28,7 +29,8 @@ export function useToasts(): {
     (message: string, tone: ToastTone = 'error'): void => {
       const id = nextToastId++
 
-      setToasts((current) => [...current, { id, message, tone }])
+      // Tối đa 3 thông báo cùng lúc — nhiều hơn sẽ che mất nội dung
+      setToasts((current) => [...current, { id, message, tone }].slice(-MAX_TOASTS))
       window.setTimeout(() => dismiss(id), TOAST_DURATION_MS)
     },
     [dismiss]

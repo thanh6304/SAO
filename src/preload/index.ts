@@ -1,7 +1,12 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
 import type {
+  AddToPlaylistResult,
   ArtworkLookupResult,
+  ListeningStats,
+  M3uImportResult,
+  Playlist,
+  PlaylistsState,
   ImportProgress,
   ImportResult,
   LibrarySong,
@@ -39,8 +44,8 @@ const api = {
     },
 
     // Theo dõi tiến độ import. Trả về hàm huỷ đăng ký.
-    onImportProgress: (listener: (progress: ImportProgress) => void): (() => void) => {
-      const handler = (_: Electron.IpcRendererEvent, progress: ImportProgress): void => listener(progress)
+    onImportProgress: (listener: (progress: ImportProgress | null) => void): (() => void) => {
+      const handler = (_: Electron.IpcRendererEvent, progress: ImportProgress | null): void => listener(progress)
 
       ipcRenderer.on('library:import-progress', handler)
 
@@ -69,6 +74,49 @@ const api = {
 
     matchArtwork: (filePath: string): Promise<ArtworkLookupResult> =>
       ipcRenderer.invoke('music:match-artwork', filePath)
+  },
+
+  playlists: {
+    get: (): Promise<PlaylistsState> =>
+      ipcRenderer.invoke('playlists:get'),
+
+    create: (name: string, songs?: string[]): Promise<Playlist> =>
+      ipcRenderer.invoke('playlists:create', name, songs),
+
+    rename: (id: string, name: string): Promise<Playlist> =>
+      ipcRenderer.invoke('playlists:rename', id, name),
+
+    delete: (id: string): Promise<void> =>
+      ipcRenderer.invoke('playlists:delete', id),
+
+    addSongs: (id: string, songs: string[]): Promise<AddToPlaylistResult> =>
+      ipcRenderer.invoke('playlists:add-songs', id, songs),
+
+    removeSong: (id: string, filePath: string): Promise<Playlist> =>
+      ipcRenderer.invoke('playlists:remove-song', id, filePath),
+
+    moveSong: (id: string, from: number, to: number): Promise<Playlist> =>
+      ipcRenderer.invoke('playlists:move-song', id, from, to),
+
+    exportM3u: (id: string): Promise<boolean> =>
+      ipcRenderer.invoke('playlists:export-m3u', id),
+
+    importM3u: (): Promise<M3uImportResult | null> =>
+      ipcRenderer.invoke('playlists:import-m3u'),
+
+    setLiked: (filePath: string, liked: boolean): Promise<string[]> =>
+      ipcRenderer.invoke('liked:set', filePath, liked)
+  },
+
+  stats: {
+    get: (): Promise<ListeningStats> =>
+      ipcRenderer.invoke('stats:get'),
+
+    recordPlay: (filePath: string): Promise<ListeningStats> =>
+      ipcRenderer.invoke('stats:record-play', filePath),
+
+    clearRecent: (): Promise<ListeningStats> =>
+      ipcRenderer.invoke('stats:clear-recent')
   },
 
   playback: {

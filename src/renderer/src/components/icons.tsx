@@ -172,3 +172,43 @@ export function SortDescendingIcon(props: IconProps): React.JSX.Element {
 export function FolderIcon(props: IconProps): React.JSX.Element {
   return <Svg {...props}><path d="M3 5h6.6l2 2H21v12H3zm2 2v10h14V9h-8.2l-2-2z" /></Svg>
 }
+
+export function HeartIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Svg {...props}>
+      <path d="M12 20.5 10.6 19.2C5.6 14.7 2.5 11.9 2.5 8.4A4.9 4.9 0 0 1 7.4 3.5c1.7 0 3.4.8 4.6 2.1a6.2 6.2 0 0 1 4.6-2.1 4.9 4.9 0 0 1 4.9 4.9c0 3.5-3.1 6.3-8.1 10.8Zm-4.6-15a2.9 2.9 0 0 0-2.9 2.9c0 2.5 2.6 4.9 7.5 9.3 4.9-4.4 7.5-6.8 7.5-9.3a2.9 2.9 0 0 0-2.9-2.9c-1.2 0-2.5.8-3.2 1.9L12 9l-1.4-1.6c-.7-1.1-2-1.9-3.2-1.9Z" />
+    </Svg>
+  )
+}
+
+export function HeartFilledIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Svg {...props}>
+      <path d="M12 20.5 10.6 19.2C5.6 14.7 2.5 11.9 2.5 8.4A4.9 4.9 0 0 1 7.4 3.5c1.7 0 3.4.8 4.6 2.1a6.2 6.2 0 0 1 4.6-2.1 4.9 4.9 0 0 1 4.9 4.9c0 3.5-3.1 6.3-8.1 10.8Z" />
+    </Svg>
+  )
+}
+
+export function HistoryIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Svg {...props}>
+      <path d="M13 3a9 9 0 1 1-8.95 10h2.02A7 7 0 1 0 8.1 7.1L10 9H4V3l2.68 2.68A8.97 8.97 0 0 1 13 3Zm-1 5h2v4.6l3.2 1.9-1 1.7L12 13.7z" />
+    </Svg>
+  )
+}
+
+export function PlaylistIcon(props: IconProps): React.JSX.Element {
+  return <Svg {...props}><path d="M3 5h12v2H3zM3 10h12v2H3zM3 15h8v2H3zM17 10h2v6.5a2.5 2.5 0 1 1-2-2.45z" /></Svg>
+}
+
+export function PencilIcon(props: IconProps): React.JSX.Element {
+  return <Svg {...props}><path d="M15.6 3.6a2 2 0 0 1 2.8 0l2 2a2 2 0 0 1 0 2.8L8.8 20H4v-4.8zM14.5 7.5 6 16v2h2l8.5-8.5z" /></Svg>
+}
+
+export function TrashIcon(props: IconProps): React.JSX.Element {
+  return <Svg {...props}><path d="M9 3h6l1 2h4v2H4V5h4zM6 9h12l-1 12H7zm2.2 2 .6 8h6.4l.6-8z" /></Svg>
+}
+
+export function ExportIcon(props: IconProps): React.JSX.Element {
+  return <Svg {...props}><path d="M12 3 7.5 7.5 8.9 8.9 11 6.8V15h2V6.8l2.1 2.1 1.4-1.4zM4 14h2v5h12v-5h2v7H4z" /></Svg>
+}

@@ -31,3 +31,6 @@ export type View =
   | { name: 'album'; key: string }
   | { name: 'artists' }
   | { name: 'artist'; artist: string }
+  | { name: 'liked' }
+  | { name: 'recent' }
+  | { name: 'playlist'; id: string }

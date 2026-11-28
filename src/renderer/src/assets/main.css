@@ -240,6 +240,29 @@ ul {
   color: var(--accent);
 }
 
+.sidebar__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar__section-label--with-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14px;
+  padding-right: 2px;
+}
+
+.sidebar__add {
+  width: 26px;
+  height: 26px;
+}
+
+.sidebar__liked-icon {
+  color: var(--accent);
+}
+
 .sidebar__count {
   margin-left: auto;
   color: var(--text-faint);
@@ -455,6 +478,20 @@ ul {
   box-shadow: 0 0 16px var(--accent-glow);
 }
 
+.button--danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--bg);
+}
+
+.button--danger:hover:not(:disabled) {
+  background: #ffa3a3;
+}
+
+.icon-button--danger:hover:not(:disabled) {
+  color: var(--danger);
+}
+
 .button--ghost {
   border-color: var(--border);
   background: transparent;
@@ -513,7 +550,7 @@ ul {
 .song-list__header,
 .song-row {
   display: grid;
-  grid-template-columns: 36px 44px minmax(0, 2fr) minmax(0, 1.3fr) 52px 34px;
+  grid-template-columns: 36px 44px minmax(0, 2fr) minmax(0, 1.3fr) 34px 52px 34px;
   align-items: center;
   gap: 14px;
   padding: 0 12px;
@@ -630,6 +667,37 @@ ul {
   text-align: right;
 }
 
+/* Nút ♥: hiện khi hover, hoặc luôn hiện nếu bài đã được thích */
+.song-row__like {
+  width: 30px;
+  height: 30px;
+  opacity: 0;
+}
+
+.song-row:hover .song-row__like,
+.song-row:focus-within .song-row__like,
+.song-row__like.is-active,
+.player-bar .song-row__like {
+  opacity: 1;
+}
+
+.song-row__like.is-active {
+  color: var(--accent);
+}
+
+/* Kéo thả sắp xếp (playlist) */
+.song-row[draggable="true"] {
+  cursor: grab;
+}
+
+.song-row.is-dragging {
+  opacity: 0.4;
+}
+
+.song-row.is-drop-target {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
 /* Nút "⋯" chỉ hiện khi hover / focus vào dòng */
 .song-row__more {
   opacity: 0;
@@ -644,14 +712,14 @@ ul {
 /* Không có cột Album (đang xem một album) */
 .song-list--no-album .song-list__header,
 .song-list--no-album .song-row {
-  grid-template-columns: 36px 44px minmax(0, 1fr) 52px 34px;
+  grid-template-columns: 36px 44px minmax(0, 1fr) 34px 52px 34px;
 }
 
 /* Cột album ẩn khi cửa sổ hẹp */
 @media (max-width: 1000px) {
   .song-list__header,
   .song-row {
-    grid-template-columns: 36px 44px minmax(0, 1fr) 52px 34px;
+    grid-template-columns: 36px 44px minmax(0, 1fr) 34px 52px 34px;
   }
 
   .song-list__header > :nth-child(4),
@@ -1539,7 +1607,141 @@ ul {
 }
 
 /* ========================================
-   18. UTILITIES
+   18. PLAYLISTS
+   ======================================== */
+
+.playlist-cover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-faint);
+}
+
+.playlist-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.playlist-cover__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+  height: 100%;
+}
+
+.playlist-cover--hero,
+.liked-cover {
+  border-radius: var(--radius);
+  box-shadow: 0 0 0 1px var(--border-strong), 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+/* Bìa "Liked Songs" / "Recently played": gradient HUD thay cho ảnh */
+.liked-cover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 176px;
+  height: 176px;
+  flex-shrink: 0;
+  background:
+    radial-gradient(circle at 30% 25%, rgba(85, 207, 255, 0.45), transparent 60%),
+    linear-gradient(135deg, #123a63, #0a1828 70%);
+  color: var(--accent);
+  filter: drop-shadow(0 0 0 transparent);
+}
+
+.liked-cover svg {
+  filter: drop-shadow(0 0 12px var(--accent-glow));
+}
+
+.liked-cover--history {
+  background:
+    radial-gradient(circle at 70% 25%, rgba(85, 207, 255, 0.35), transparent 60%),
+    linear-gradient(135deg, #1b2f4f, #0a1828 70%);
+}
+
+.view-toolbar__hint {
+  font-size: 12px;
+}
+
+/* Ô nhập trong hộp thoại */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 14px 0 4px;
+}
+
+.field__label {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.field__input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  outline: none;
+}
+
+.field__input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.new-playlist-row {
+  display: flex;
+  gap: 8px;
+  margin: 14px 0;
+}
+
+.playlist-picker {
+  max-height: 300px;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+.playlist-picker__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+}
+
+.playlist-picker__item:hover,
+.playlist-picker__item:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+}
+
+.playlist-picker__item svg {
+  color: var(--accent);
+}
+
+.playlist-picker__name {
+  flex: 1;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ========================================
+   19. UTILITIES
    ======================================== */
 
 .text-muted {
