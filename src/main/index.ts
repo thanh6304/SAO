@@ -44,7 +44,7 @@ import {
 
 import { parsePlayerStatus, updateTaskbar } from './services/taskbarService'
 
-import type { M3uImportResult, PlayerCommand } from '../shared/types'
+import type { ArtworkLookupResult, M3uImportResult, PlayerCommand } from '../shared/types'
 
 import {
   addSongsToPlaylist,
@@ -58,7 +58,8 @@ import {
   movePlaylistSong,
   removeSongFromPlaylist,
   renamePlaylist,
-  setLiked
+  setLiked,
+  setLikedMany
 } from './services/playlistService'
 
 import { clearRecent, forgetSongsInStats, getStats, initStats, recordPlay } from './services/statsService'
@@ -698,6 +699,10 @@ app.whenReady().then(async () => {
     setLiked(assertLibraryPath(filePath), liked === true)
   )
 
+  ipcMain.handle('liked:set-many', (_, filePaths: unknown, liked: unknown) =>
+    setLikedMany(libraryPathList(filePaths), liked === true)
+  )
+
   ipcMain.handle('stats:get', () => getStats())
 
   ipcMain.handle('stats:record-play', (_, filePath: unknown) => recordPlay(assertLibraryPath(filePath)))
@@ -851,10 +856,16 @@ app.whenReady().then(async () => {
 
   ipcMain.handle(
     'music:match-artwork',
-    async (_, filePath: string) => {
+    async (_, filePath: string): Promise<ArtworkLookupResult> => {
 
       // 1. Chỉ tìm ảnh cho file đã được cấp quyền
       const authorizedPath = await getAuthorizedAudioPath(filePath)
+
+      // Tắt tìm ảnh online (e2e: không phụ thuộc mạng / không gọi API công cộng mỗi lần chạy).
+      // Không ghi "not-found" vào thư viện — bật lại thì vẫn tìm được.
+      if (process.env.SAO_DISABLE_ONLINE_ARTWORK === '1') {
+        return { status: 'not-found' }
+      }
 
       // 2. Đọc lại metadata ở main — không tin dữ liệu renderer gửi lên
       const song = await getSongMetadata(authorizedPath)

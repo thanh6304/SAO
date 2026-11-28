@@ -65,8 +65,9 @@ export interface Player {
   toggleShuffle: () => void
   cycleRepeat: () => void
 
-  queuePlayNext: (song: LibraryItem) => void
-  queueAdd: (song: LibraryItem) => void
+  // Một hoặc nhiều bài, giữ đúng thứ tự
+  queuePlayNext: (songs: LibraryItem | LibraryItem[]) => void
+  queueAdd: (songs: LibraryItem | LibraryItem[]) => void
   queueRemove: (index: number) => void
   queueMove: (from: number, to: number) => void
   queueClear: () => void
@@ -74,7 +75,7 @@ export interface Player {
   playFromUpcoming: (song: LibraryItem) => void
 
   // Bài sắp bị xoá khỏi thư viện → dọn khỏi hàng đợi, dừng nếu đang phát
-  forgetSong: (filePath: string) => void
+  forgetSongs: (filePaths: string[]) => void
 }
 
 // ========================================
@@ -348,32 +349,41 @@ export function usePlayer(
     setQueue(Q.cycleRepeat(queueRef.current))
   }, [setQueue])
 
-  // Thêm vào hàng đợi khi chưa phát gì → phát luôn
+  // Thêm một hoặc nhiều bài vào hàng đợi (giữ đúng thứ tự truyền vào).
+  // Chưa phát gì → phát bài đầu tiên luôn, các bài còn lại vào hàng đợi.
   const enqueue = useCallback(
-    (song: LibraryItem, position: 'next' | 'end'): void => {
-      if (!song.available) return
+    (input: LibraryItem | LibraryItem[], position: 'next' | 'end'): void => {
+      const songs = (Array.isArray(input) ? input : [input]).filter((song) => song.available)
+
+      if (songs.length === 0) return
+
+      let rest = songs
 
       if (!queueRef.current.current) {
-        void playSong(song)
-        return
+        // playSong cập nhật queueRef NGAY (trước khi chờ nạp âm thanh) → thêm phần còn lại sau nó
+        void playSong(songs[0])
+        rest = songs.slice(1)
+
+        if (rest.length === 0) return
       }
+
+      const paths = rest.map((song) => song.filePath)
 
       setQueue(
         position === 'next'
-          ? Q.playNext(queueRef.current, song.filePath)
-          : Q.addToQueue(queueRef.current, song.filePath)
+          ? Q.playNext(queueRef.current, paths)
+          : Q.addToQueue(queueRef.current, paths)
       )
 
-      notifyRef.current(
-        position === 'next' ? `"${song.title}" will play next.` : `"${song.title}" added to queue.`,
-        'info'
-      )
+      const what = songs.length === 1 ? `"${songs[0].title}"` : `${songs.length} songs`
+
+      notifyRef.current(position === 'next' ? `${what} will play next.` : `${what} added to queue.`, 'info')
     },
     [playSong, setQueue]
   )
 
-  const queuePlayNext = useCallback((song: LibraryItem) => enqueue(song, 'next'), [enqueue])
-  const queueAdd = useCallback((song: LibraryItem) => enqueue(song, 'end'), [enqueue])
+  const queuePlayNext = useCallback((songs: LibraryItem | LibraryItem[]) => enqueue(songs, 'next'), [enqueue])
+  const queueAdd = useCallback((songs: LibraryItem | LibraryItem[]) => enqueue(songs, 'end'), [enqueue])
 
   const queueRemove = useCallback((index: number): void => {
     setQueue(Q.removeFromQueue(queueRef.current, index))
@@ -410,15 +420,16 @@ export function usePlayer(
     [goTo]
   )
 
-  const forgetSong = useCallback(
-    (filePath: string): void => {
+  const forgetSongs = useCallback(
+    (filePaths: string[]): void => {
       const paths = getLibrary().paths
+      const removed = new Set(filePaths)
 
-      if (queueRef.current.current === filePath) {
+      if (queueRef.current.current && removed.has(queueRef.current.current)) {
         audioService.stop()
       }
 
-      setQueue(Q.pruneRemoved(queueRef.current, paths, paths.filter((item) => item !== filePath)))
+      setQueue(Q.pruneRemoved(queueRef.current, paths, paths.filter((item) => !removed.has(item))))
     },
     [getLibrary, setQueue]
   )
@@ -636,6 +647,6 @@ export function usePlayer(
     queueClear,
     playFromQueue,
     playFromUpcoming,
-    forgetSong
+    forgetSongs
   }
 }

@@ -46,7 +46,7 @@ export interface Library {
 
   // Bài main vừa import qua đường khác (vd. import playlist M3U)
   addImported: (songs: LibrarySong[]) => void
-  removeSong: (filePath: string) => Promise<boolean>
+  removeSongs: (filePaths: string[]) => Promise<string[]>
 
   findArtwork: (filePath: string) => Promise<void>
   selectArtwork: (filePath: string, option: ArtworkOption) => void
@@ -309,20 +309,26 @@ export function useLibrary(notify: Notify): Library {
     [findArtwork]
   )
 
-  // Xoá bài khỏi thư viện (không xoá file trên ổ đĩa)
-  const removeSong = useCallback(async (filePath: string): Promise<boolean> => {
+  // Xoá một hoặc nhiều bài khỏi thư viện (KHÔNG xoá file trên ổ đĩa).
+  // Trả về các đường dẫn thực sự đã xoá.
+  const removeSongs = useCallback(async (filePaths: string[]): Promise<string[]> => {
     try {
-      const removed = new Set(await window.api.library.remove([filePath]))
+      const removedList = await window.api.library.remove(filePaths)
+      const removed = new Set(removedList)
 
       setSongs((currentSongs) =>
         currentSongs.filter((song) => !removed.has(song.filePath))
       )
 
-      return removed.has(filePath)
+      if (removedList.length > 1) {
+        notifyRef.current(`Removed ${removedList.length} songs from your library.`, 'info')
+      }
+
+      return removedList
     } catch (error) {
-      console.error('Cannot remove song:', error)
-      notifyRef.current('The song could not be removed.')
-      return false
+      console.error('Cannot remove songs:', error)
+      notifyRef.current(filePaths.length === 1 ? 'The song could not be removed.' : 'The songs could not be removed.')
+      return []
     }
   }, [])
 
@@ -335,7 +341,7 @@ export function useLibrary(notify: Notify): Library {
     importFolder,
     importDropped,
     addImported,
-    removeSong,
+    removeSongs,
     findArtwork,
     selectArtwork,
     rejectArtwork

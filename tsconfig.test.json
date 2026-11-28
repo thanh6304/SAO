@@ -8,6 +8,7 @@
     "src/renderer/src/types.ts",
     "src/renderer/src/services/queue.ts",
     "src/renderer/src/services/listening.ts",
+    "src/renderer/src/services/selection.ts",
     "src/renderer/src/utils/library.ts"
   ],
   "compilerOptions": {

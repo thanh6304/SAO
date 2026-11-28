@@ -41,11 +41,12 @@ interface SAOApi {
     rename: (id: string, name: string) => Promise<Playlist>
     delete: (id: string) => Promise<void>
     addSongs: (id: string, songs: string[]) => Promise<AddToPlaylistResult>
-    removeSong: (id: string, filePath: string) => Promise<Playlist>
+    removeSong: (id: string, filePaths: string | string[]) => Promise<Playlist>
     moveSong: (id: string, from: number, to: number) => Promise<Playlist>
     exportM3u: (id: string) => Promise<boolean>
     importM3u: () => Promise<M3uImportResult | null>
     setLiked: (filePath: string, liked: boolean) => Promise<string[]>
+    setLikedMany: (filePaths: string[], liked: boolean) => Promise<string[]>
   }
 
   stats: {

@@ -45,22 +45,30 @@ function ContextMenu({ x, y, items, onClose }: ContextMenuProps): React.JSX.Elem
     menu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
   }, [x, y])
 
-  // Đóng khi click ra ngoài, cuộn, đổi kích thước cửa sổ, hoặc mất focus cửa sổ
+  // Đóng khi click ra ngoài, NGƯỜI DÙNG cuộn (con lăn), đổi kích thước cửa sổ, hoặc mất focus cửa sổ.
+  //
+  // Không nghe "scroll": trang tự đổi vị trí cuộn cũng bắn scroll — vd. chuột phải bài ngoài
+  // nhóm đang chọn → thanh thao tác biến mất → nội dung ngắn lại → vị trí cuộn bị kẹp lại →
+  // menu vừa mở đã đóng (đã gặp ở Phase 8). Kéo thanh cuộn thì pointerdown đã đóng menu rồi.
   useEffect(() => {
     const handlePointerDown = (event: PointerEvent): void => {
       if (!menuRef.current?.contains(event.target as Node)) onClose()
     }
 
+    const handleWheel = (event: WheelEvent): void => {
+      if (!menuRef.current?.contains(event.target as Node)) onClose()
+    }
+
     window.addEventListener('pointerdown', handlePointerDown, true)
+    window.addEventListener('wheel', handleWheel, { capture: true, passive: true })
     window.addEventListener('resize', onClose)
     window.addEventListener('blur', onClose)
-    document.addEventListener('scroll', onClose, true)
 
     return () => {
       window.removeEventListener('pointerdown', handlePointerDown, true)
+      window.removeEventListener('wheel', handleWheel, true)
       window.removeEventListener('resize', onClose)
       window.removeEventListener('blur', onClose)
-      document.removeEventListener('scroll', onClose, true)
     }
   }, [onClose])
 

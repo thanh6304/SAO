@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { ImportProgress, Playlist } from '../../../shared/types'
 import type { View } from '../types'
 import ContextMenu from './ContextMenu'
+import { SONGS_DRAG_TYPE } from './SongRow'
 import {
   AlbumIcon,
   ArtistIcon,
@@ -26,6 +27,9 @@ interface SidebarProps {
   onNavigate: (view: View) => void
   onCreatePlaylist: () => void
   onImportPlaylist: () => void
+
+  // Thả bài (kéo từ danh sách) vào Liked Songs hoặc một playlist
+  onDropSongs: (target: { kind: 'liked' } | { kind: 'playlist'; id: string }, filePaths: string[]) => void
 }
 
 const LIBRARY_ITEMS = [
@@ -58,16 +62,54 @@ interface NavButtonProps {
   label: string
   count?: number
   onClick: () => void
+
+  // Có → nhận bài kéo thả vào
+  onDropSongs?: (filePaths: string[]) => void
 }
 
-function NavButton({ active, icon, label, count, onClick }: NavButtonProps): React.JSX.Element {
+// Đọc danh sách bài từ dữ liệu kéo thả (chỉ chấp nhận mảng chuỗi)
+function readDraggedSongs(event: React.DragEvent): string[] {
+  try {
+    const value: unknown = JSON.parse(event.dataTransfer.getData(SONGS_DRAG_TYPE))
+
+    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function NavButton({ active, icon, label, count, onClick, onDropSongs }: NavButtonProps): React.JSX.Element {
+  const [dropping, setDropping] = useState(false)
+
+  const accepts = (event: React.DragEvent): boolean =>
+    onDropSongs !== undefined && event.dataTransfer.types.includes(SONGS_DRAG_TYPE)
+
   return (
     <button
       type="button"
-      className={`sidebar__item${active ? ' is-active' : ''}`}
+      className={`sidebar__item${active ? ' is-active' : ''}${dropping ? ' is-drop-target' : ''}`}
       aria-current={active ? 'page' : undefined}
       onClick={onClick}
       title={label}
+      onDragOver={(event) => {
+        if (!accepts(event)) return
+
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'copy'
+        setDropping(true)
+      }}
+      onDragLeave={() => setDropping(false)}
+      onDrop={(event) => {
+        setDropping(false)
+
+        if (!accepts(event)) return
+
+        event.preventDefault()
+
+        const songs = readDraggedSongs(event)
+
+        if (songs.length > 0) onDropSongs?.(songs)
+      }}
     >
       {icon}
       <span className="sidebar__label">{label}</span>
@@ -83,7 +125,8 @@ function Sidebar({
   importProgress,
   onNavigate,
   onCreatePlaylist,
-  onImportPlaylist
+  onImportPlaylist,
+  onDropSongs
 }: SidebarProps): React.JSX.Element {
 
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
@@ -143,6 +186,7 @@ function Sidebar({
             label="Liked Songs"
             count={counts.liked}
             onClick={() => onNavigate({ name: 'liked' })}
+            onDropSongs={(paths) => onDropSongs({ kind: 'liked' }, paths)}
           />
         </li>
         <li>
@@ -162,6 +206,7 @@ function Sidebar({
               label={playlist.name}
               count={playlist.songs.length}
               onClick={() => onNavigate({ name: 'playlist', id: playlist.id })}
+              onDropSongs={(paths) => onDropSongs({ kind: 'playlist', id: playlist.id }, paths)}
             />
           </li>
         ))}

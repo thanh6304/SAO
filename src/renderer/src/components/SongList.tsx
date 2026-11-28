@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
+import { clickSelect, emptySelection, orderedSelection, selectAll, type SelectMode, type Selection } from '../services/selection'
 import type { LibraryItem } from '../types'
 import { displayAlbum } from '../utils/library'
 import SongRow, { type ReorderHandlers } from './SongRow'
@@ -40,6 +41,13 @@ interface SongListProps {
   // Có → cho kéo thả / Alt+↑↓ để sắp xếp (playlist)
   onMove?: (from: number, to: number) => void
 
+  // Chọn nhiều bài. `list` = thứ tự đang hiển thị (để tính dải Shift + click, thứ tự thao tác).
+  selection: Selection
+  onSelectionChange: (selection: Selection, list: readonly string[]) => void
+
+  // Danh sách nhận Ctrl + A (trang có 2 danh sách: chỉ danh sách chính nhận)
+  primary?: boolean
+
   onToggle: (song: LibraryItem) => void
   onToggleLike: (song: LibraryItem) => void
   onOpenMenu: (song: LibraryItem, x: number, y: number) => void
@@ -55,12 +63,79 @@ function SongList({
   secondaryColumn = ALBUM_COLUMN,
   numbering = 'index',
   onMove,
+  selection,
+  onSelectionChange,
+  primary = true,
   onToggle,
   onToggleLike,
   onOpenMenu,
   onChooseArtwork,
   onRetryArtwork
 }: SongListProps): React.JSX.Element {
+
+  // ----------------------------------------
+  // Chọn nhiều bài
+  // Callback đọc state qua ref → tham chiếu ổn định → SongRow (memo) không re-render vô ích
+  // ----------------------------------------
+
+  const listPaths = useMemo(() => songs.map((song) => song.filePath), [songs])
+  const selectionRef = useRef(selection)
+  const listPathsRef = useRef(listPaths)
+  const onSelectionChangeRef = useRef(onSelectionChange)
+  const onToggleRef = useRef(onToggle)
+
+  useEffect(() => {
+    selectionRef.current = selection
+    listPathsRef.current = listPaths
+    onSelectionChangeRef.current = onSelectionChange
+    onToggleRef.current = onToggle
+  })
+
+  const handleSelect = useCallback((song: LibraryItem, mode: SelectMode): void => {
+    const list = listPathsRef.current
+
+    onSelectionChangeRef.current(clickSelect(selectionRef.current, list, song.filePath, mode), list)
+  }, [])
+
+  // Click thường khi đang chọn: bỏ chọn rồi phát (giống File Explorer)
+  const handleToggle = useCallback((song: LibraryItem): void => {
+    if (selectionRef.current.paths.size > 0) {
+      onSelectionChangeRef.current(emptySelection, listPathsRef.current)
+    }
+
+    onToggleRef.current(song)
+  }, [])
+
+  // Kéo một bài đang chọn → kéo cả nhóm (theo thứ tự hiển thị); kéo bài khác → chỉ bài đó
+  const getDragPaths = useCallback((song: LibraryItem): string[] =>
+    selectionRef.current.paths.has(song.filePath)
+      ? orderedSelection(selectionRef.current, listPathsRef.current)
+      : [song.filePath],
+  [])
+
+  // Ctrl + A chọn hết, Esc bỏ chọn (không bắt phím khi đang gõ / đang mở hộp thoại, menu)
+  useEffect(() => {
+    if (!primary) return
+
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      const target = event.target as HTMLElement | null
+
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
+      if (document.querySelector('[role="dialog"], [role="menu"]')) return
+
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
+        event.preventDefault()
+        onSelectionChangeRef.current(selectAll(listPathsRef.current), listPathsRef.current)
+      } else if (event.key === 'Escape' && selectionRef.current.paths.size > 0) {
+        event.preventDefault()
+        onSelectionChangeRef.current(emptySelection, listPathsRef.current)
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [primary])
 
   // Album nhiều đĩa: đánh số "đĩa-track" (1-1, 1-3, 2-1), nếu không "1, 3, 1" rất khó hiểu
   const multiDisc = numbering === 'track' && songs.some((song) => (song.discNumber ?? 1) > 1)
@@ -201,9 +276,12 @@ function SongList({
               isCurrent={isCurrent}
               isPlaying={isCurrent && isPlaying}
               isLiked={liked.has(song.filePath)}
+              isSelected={selection.paths.has(song.filePath)}
               reorder={reorder}
               dragState={dragState}
-              onToggle={onToggle}
+              onToggle={handleToggle}
+              onSelect={handleSelect}
+              getDragPaths={getDragPaths}
               onToggleLike={onToggleLike}
               onOpenMenu={onOpenMenu}
               onChooseArtwork={onChooseArtwork}

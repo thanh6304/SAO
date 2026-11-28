@@ -30,6 +30,10 @@ function run(scenario) {
   // Main đọc biến này để đặt thư mục dữ liệu → test KHÔNG đụng thư viện thật
   process.env.SAO_USER_DATA_DIR = path.join(TMP, 'userData')
 
+  // Không gọi MusicBrainz: test không được phụ thuộc mạng (kết quả tìm ảnh về lúc nào là ngẫu
+  // nhiên → nút "Choose artwork" hiện ra giữa chừng, click trượt vào nó — đã gặp ở Phase 8)
+  process.env.SAO_DISABLE_ONLINE_ARTWORK = '1'
+
   // ---- Hộp thoại giả lập ----
   const openQueue = []
   let savePath = path.join(TMP, 'saved.m3u8')
@@ -148,8 +152,9 @@ function run(scenario) {
         const [x, y] = await call((i) => {
           const row = document.querySelectorAll('.song-row')[i]
           row.scrollIntoView({ block: 'center' })
-          const rect = row.getBoundingClientRect()
-          return [Math.round(rect.left + 300), Math.round(rect.top + rect.height / 2)]
+          // Bấm vào CHỮ tên bài — tránh nút ♥, chip, nút ⋯ nằm trên cùng dòng
+          const rect = row.querySelector('.song-row__title').getBoundingClientRect()
+          return [Math.round(rect.left + Math.min(20, rect.width / 2)), Math.round(rect.top + rect.height / 2)]
         }, index)
 
         // scrollIntoView bắn "scroll" ở khung hình sau → nếu mở menu ngay, scroll sẽ đóng nó
@@ -158,6 +163,35 @@ function run(scenario) {
         wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'right', clickCount: 1 })
         await wait(300)
       },
+
+      // Click chuột trái thật vào một dòng bài, có thể kèm phím: ['control'], ['shift']
+      clickRow: async (index, modifiers = []) => {
+        const [x, y] = await call((i) => {
+          const row = document.querySelectorAll('.song-row')[i]
+          row.scrollIntoView({ block: 'center' })
+          // Bấm vào CHỮ tên bài — tránh nút ♥, chip, nút ⋯ nằm trên cùng dòng
+          const rect = row.querySelector('.song-row__title').getBoundingClientRect()
+          return [Math.round(rect.left + Math.min(20, rect.width / 2)), Math.round(rect.top + rect.height / 2)]
+        }, index)
+
+        await wait(400)
+
+        // Ngay trước khi click: phần tử dưới con trỏ PHẢI thuộc đúng dòng. Bố cục có thể đổi trong lúc
+        // chờ (thanh thao tác hiện ra, cuộn...) — click trượt thì báo rõ thay vì hỏng âm thầm ở bước sau.
+        const hit = await call((i, px, py) => {
+          const row = document.querySelectorAll('.song-row')[i]
+          const element = document.elementFromPoint(px, py)
+          return row.contains(element) ? null : (element?.className || element?.tagName || 'nothing')
+        }, index, x, y)
+
+        if (hit) throw new Error(`clickRow(${index}): point (${x}, ${y}) is covered by "${hit}"`)
+
+        wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1, modifiers })
+        wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1, modifiers })
+        await wait(250)
+      },
+
+      selectedTitles: () => js("[...document.querySelectorAll('.song-row[aria-selected=\"true\"] .song-row__title')].map((e) => e.textContent)"),
 
       menuItems: () => js("[...document.querySelectorAll('.context-menu__item')].map((b) => b.textContent + (b.disabled ? ' (disabled)' : ''))"),
 

@@ -92,8 +92,8 @@ const api = {
     addSongs: (id: string, songs: string[]): Promise<AddToPlaylistResult> =>
       ipcRenderer.invoke('playlists:add-songs', id, songs),
 
-    removeSong: (id: string, filePath: string): Promise<Playlist> =>
-      ipcRenderer.invoke('playlists:remove-song', id, filePath),
+    removeSong: (id: string, filePaths: string | string[]): Promise<Playlist> =>
+      ipcRenderer.invoke('playlists:remove-song', id, filePaths),
 
     moveSong: (id: string, from: number, to: number): Promise<Playlist> =>
       ipcRenderer.invoke('playlists:move-song', id, from, to),
@@ -105,7 +105,10 @@ const api = {
       ipcRenderer.invoke('playlists:import-m3u'),
 
     setLiked: (filePath: string, liked: boolean): Promise<string[]> =>
-      ipcRenderer.invoke('liked:set', filePath, liked)
+      ipcRenderer.invoke('liked:set', filePath, liked),
+
+    setLikedMany: (filePaths: string[], liked: boolean): Promise<string[]> =>
+      ipcRenderer.invoke('liked:set-many', filePaths, liked)
   },
 
   stats: {

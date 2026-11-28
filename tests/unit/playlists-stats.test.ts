@@ -127,3 +127,12 @@ describe('statsService', () => {
     await expect(stats.forgetSongsInStats(['constructor'])).resolves.toBeUndefined()
   })
 })
+
+describe('setLikedMany', () => {
+  it('thích nhiều bài một lần, bỏ qua bài đã thích, bỏ thích nhiều bài', async () => {
+    await playlists.setLikedMany(['/m/a.mp3'], true)
+    expect(await playlists.setLikedMany(['/m/b.mp3', '/m/a.mp3', '/m/d.mp3', '/m/b.mp3'], true))
+      .toEqual(['/m/a.mp3', '/m/b.mp3', '/m/d.mp3'])
+    expect(await playlists.setLikedMany(['/m/a.mp3', '/m/d.mp3'], false)).toEqual(['/m/b.mp3'])
+  })
+})

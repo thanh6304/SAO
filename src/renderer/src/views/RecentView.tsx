@@ -163,6 +163,7 @@ function RecentView({ stats, songsByPath, player, handlers, onClearHistory }: Re
                 currentFilePath={player.currentSong?.filePath ?? null}
                 isPlaying={player.isPlaying}
                 secondaryColumn={playsColumn}
+                primary={false}
                 onToggle={toggleTop}
                 {...handlers}
               />

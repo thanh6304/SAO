@@ -7,6 +7,7 @@ import { ConfirmDialog, TextPromptDialog } from './components/Dialog'
 import DropOverlay from './components/DropOverlay'
 import PlayerBar from './components/PlayerBar'
 import QueuePanel from './components/QueuePanel'
+import SelectionBar from './components/SelectionBar'
 import { FOCUS_SEARCH_EVENT } from './components/SearchBox'
 import Sidebar from './components/Sidebar'
 import ToastStack from './components/ToastStack'
@@ -18,6 +19,7 @@ import { usePlayer } from './hooks/usePlayer'
 import { useSystemMediaControls } from './hooks/useSystemMediaControls'
 import { useToasts } from './hooks/useToasts'
 import type { Playlist } from '../../shared/types'
+import { emptySelection, orderedSelection, pruneSelection, type Selection } from './services/selection'
 import type { LibraryItem, View } from './types'
 import { albumKey, groupAlbums, groupArtists, primaryArtist, type Album, type Artist } from './utils/library'
 import AlbumView from './views/AlbumView'
@@ -54,6 +56,7 @@ type DialogState =
   | { kind: 'rename'; playlist: Playlist }
   | { kind: 'delete'; playlist: Playlist }
   | { kind: 'add'; songs: string[] }
+  | { kind: 'remove'; songs: string[] }
 
 // Chỉ nhớ màn hình gốc giữa các lần mở app (không nhớ album / nghệ sĩ cụ thể)
 type TopView = Extract<View, { name: 'songs' | 'albums' | 'artists' }>
@@ -76,6 +79,14 @@ function App(): React.JSX.Element {
   const [dragging, setDragging] = useState(false)
   const [dialog, setDialog] = useState<DialogState | null>(null)
 
+  // Chọn nhiều bài. `list` = thứ tự hiển thị lúc chọn (thao tác theo đúng thứ tự người dùng thấy)
+  const [selectionState, setSelectionState] = useState<{ selection: Selection; list: readonly string[] }>({
+    selection: emptySelection,
+    list: []
+  })
+
+  const clearSelection = useCallback(() => setSelectionState({ selection: emptySelection, list: [] }), [])
+
   // ========================================
   // 1. NAVIGATION
   // ========================================
@@ -90,17 +101,20 @@ function App(): React.JSX.Element {
     (next: View): void => {
       if (isTopView(next)) setTopView(next)
       setHistory([next])
+      clearSelection()
     },
-    [setTopView]
+    [setTopView, clearSelection]
   )
 
   const openView = useCallback((next: View): void => {
     setHistory((current) => [...current, next])
-  }, [])
+    clearSelection()
+  }, [clearSelection])
 
   const goBack = useCallback((): void => {
     setHistory((current) => (current.length > 1 ? current.slice(0, -1) : current))
-  }, [])
+    clearSelection()
+  }, [clearSelection])
 
   // Alt + ← và nút Back trên chuột
   useEffect(() => {
@@ -129,6 +143,20 @@ function App(): React.JSX.Element {
 
   const albums = useMemo(() => groupAlbums(library.songs), [library.songs])
   const songsByPath = useMemo(() => new Map(library.songs.map((song) => [song.filePath, song])), [library.songs])
+
+  // Bài đã bị xoá khỏi thư viện thì tự rời khỏi selection (tính khi render, không cần effect)
+  const selection = useMemo(
+    () => pruneSelection(selectionState.selection, (filePath) => songsByPath.has(filePath)),
+    [selectionState.selection, songsByPath]
+  )
+
+  // Các bài đang chọn, theo thứ tự hiển thị
+  const selectedSongs = useMemo(
+    () => orderedSelection(selection, selectionState.list)
+      .map((filePath) => songsByPath.get(filePath))
+      .filter((song): song is LibraryItem => song !== undefined),
+    [selection, selectionState.list, songsByPath]
+  )
   const artists = useMemo(() => groupArtists(library.songs), [library.songs])
 
   const openAlbum = useCallback((album: Album) => openView({ name: 'album', key: album.key }), [openView])
@@ -224,35 +252,43 @@ function App(): React.JSX.Element {
   // Tham chiếu ổn định để SongRow (memo) không re-render vô ích
   // ========================================
 
-  const { removeSong, findArtwork, selectArtwork, rejectArtwork } = library
-  const { forgetSongs } = collections
-  const { toggleSong, forgetSong } = player
+  const { removeSongs, findArtwork, selectArtwork, rejectArtwork } = library
+  const { forgetSongs, setLikedMany } = collections
+  const { toggleSong, forgetSongs: forgetInPlayer } = player
   const currentFilePath = player.currentSong?.filePath ?? null
 
-  const handleRemove = useCallback(
-    (song: LibraryItem): void => {
+  const removeFromLibrary = useCallback(
+    (filePaths: string[]): void => {
       // Dọn khỏi hàng đợi + dừng nếu đang phát, rồi mới xoá khỏi thư viện
-      forgetSong(song.filePath)
+      forgetInPlayer(filePaths)
 
-      setPickerFilePath((current) => (current === song.filePath ? null : current))
+      setPickerFilePath((current) => (current && filePaths.includes(current) ? null : current))
 
-      void removeSong(song.filePath).then((removed) => {
+      void removeSongs(filePaths).then((removed) => {
         // Main đã bỏ bài khỏi playlist / Yêu thích / lịch sử → cập nhật bản sao
-        if (removed) forgetSongs([song.filePath])
+        if (removed.length > 0) forgetSongs(removed)
       })
     },
-    [forgetSong, removeSong, forgetSongs]
+    [forgetInPlayer, removeSongs, forgetSongs]
   )
+
+  const handleRemove = useCallback((song: LibraryItem): void => removeFromLibrary([song.filePath]), [removeFromLibrary])
 
   const songHandlers: SongHandlers = useMemo(
     () => ({
       liked: collections.liked,
+      selection,
+      onSelectionChange: (next, list) => setSelectionState({ selection: next, list }),
       onToggleLike: (song) => void toggleLiked(song.filePath),
-      onOpenMenu: (song, x, y) => setSongMenu({ song, x, y }),
+      onOpenMenu: (song, x, y) => {
+        // Chuột phải vào bài KHÔNG nằm trong nhóm đang chọn → chỉ thao tác trên bài đó
+        if (!selection.paths.has(song.filePath)) clearSelection()
+        setSongMenu({ song, x, y })
+      },
       onChooseArtwork: (song) => setPickerFilePath(song.filePath),
       onRetryArtwork: (song) => void findArtwork(song.filePath)
     }),
-    [findArtwork, collections.liked, toggleLiked]
+    [findArtwork, collections.liked, toggleLiked, selection, clearSelection]
   )
 
   const closeMenu = useCallback(() => setSongMenu(null), [])
@@ -299,40 +335,100 @@ function App(): React.JSX.Element {
     }
   }
 
-  // Menu chuột phải của một bài
-  const menuItems = (song: LibraryItem): MenuItem[] => [
+  // ========================================
+  // SELECTION ACTIONS
+  // ========================================
+
+  const selectedPaths = selectedSongs.map((song) => song.filePath)
+  const allSelectedLiked =
+    selectedSongs.length > 0 && selectedSongs.every((song) => collections.liked.has(song.filePath))
+
+  const toggleLikeSelected = (): void => {
+    if (allSelectedLiked) void setLikedMany(selectedPaths, false)
+    else void setLikedMany(selectedPaths.filter((filePath) => !collections.liked.has(filePath)), true)
+  }
+
+  // Xoá nhiều bài: hỏi lại trước (khó hoàn tác — mất playlist, lượt nghe của các bài đó)
+  const confirmRemoveSelected = (): void => {
+    if (selectedPaths.length === 1) {
+      removeFromLibrary(selectedPaths)
+      clearSelection()
+    } else {
+      setDialog({ kind: 'remove', songs: selectedPaths })
+    }
+  }
+
+  const removeSelectedFromPlaylist = (): void => {
+    if (view.name !== 'playlist') return
+
+    void collections.removeFromPlaylist(view.id, selectedPaths)
+    clearSelection()
+  }
+
+  // Thả bài vào Liked Songs / playlist ở thanh bên trái
+  const handleDropSongs = (target: { kind: 'liked' } | { kind: 'playlist'; id: string }, filePaths: string[]): void => {
+    const songs = filePaths.filter((filePath) => songsByPath.has(filePath))
+
+    if (target.kind === 'liked') void setLikedMany(songs, true)
+    else void collections.addToPlaylist(target.id, songs)
+  }
+
+  // Menu chuột phải cho cả nhóm đang chọn
+  const selectionMenuItems = (): MenuItem[] => [
+    { label: `Play ${selectedSongs.length} songs`, onSelect: () => player.playAll(selectedSongs) },
+    { label: 'Play next', onSelect: () => player.queuePlayNext(selectedSongs) },
+    { label: 'Add to queue', onSelect: () => player.queueAdd(selectedSongs) },
     {
-      label: song.filePath === currentFilePath && player.isPlaying ? 'Pause' : 'Play',
-      onSelect: () => void toggleSong(song),
-      disabled: !song.available
-    },
-    { label: 'Play next', onSelect: () => player.queuePlayNext(song), disabled: !song.available },
-    { label: 'Add to queue', onSelect: () => player.queueAdd(song), disabled: !song.available },
-    {
-      label: collections.liked.has(song.filePath) ? 'Remove from Liked Songs' : 'Add to Liked Songs',
-      onSelect: () => void toggleLiked(song.filePath),
+      label: allSelectedLiked ? 'Remove from Liked Songs' : 'Add to Liked Songs',
+      onSelect: toggleLikeSelected,
       separatorBefore: true
     },
-    { label: 'Add to playlist…', onSelect: () => setDialog({ kind: 'add', songs: [song.filePath] }) },
-    ...(view.name === 'playlist'
-      ? [{
-        label: 'Remove from this playlist',
-        onSelect: () => void collections.removeFromPlaylist(view.id, song.filePath)
-      }]
-      : []),
+    { label: 'Add to playlist…', onSelect: () => setDialog({ kind: 'add', songs: selectedPaths }) },
+    ...(view.name === 'playlist' ? [{ label: 'Remove from this playlist', onSelect: removeSelectedFromPlaylist }] : []),
     {
-      label: 'Go to album',
-      onSelect: () => openView({ name: 'album', key: albumKey(song) }),
-      separatorBefore: true
-    },
-    { label: 'Go to artist', onSelect: () => openArtistByName(primaryArtist(song)) },
-    {
-      label: 'Remove from library',
-      onSelect: () => handleRemove(song),
+      label: `Remove ${selectedSongs.length} songs from library…`,
+      onSelect: confirmRemoveSelected,
       danger: true,
       separatorBefore: true
     }
   ]
+
+  // Menu chuột phải của một bài
+  const menuItems = (song: LibraryItem): MenuItem[] => selection.paths.size > 1 && selection.paths.has(song.filePath)
+    ? selectionMenuItems()
+    : [
+      {
+        label: song.filePath === currentFilePath && player.isPlaying ? 'Pause' : 'Play',
+        onSelect: () => void toggleSong(song),
+        disabled: !song.available
+      },
+      { label: 'Play next', onSelect: () => player.queuePlayNext(song), disabled: !song.available },
+      { label: 'Add to queue', onSelect: () => player.queueAdd(song), disabled: !song.available },
+      {
+        label: collections.liked.has(song.filePath) ? 'Remove from Liked Songs' : 'Add to Liked Songs',
+        onSelect: () => void toggleLiked(song.filePath),
+        separatorBefore: true
+      },
+      { label: 'Add to playlist…', onSelect: () => setDialog({ kind: 'add', songs: [song.filePath] }) },
+      ...(view.name === 'playlist'
+        ? [{
+          label: 'Remove from this playlist',
+          onSelect: () => void collections.removeFromPlaylist(view.id, song.filePath)
+        }]
+        : []),
+      {
+        label: 'Go to album',
+        onSelect: () => openView({ name: 'album', key: albumKey(song) }),
+        separatorBefore: true
+      },
+      { label: 'Go to artist', onSelect: () => openArtistByName(primaryArtist(song)) },
+      {
+        label: 'Remove from library',
+        onSelect: () => handleRemove(song),
+        danger: true,
+        separatorBefore: true
+      }
+    ]
 
   // ========================================
   // 5. RENDER
@@ -422,7 +518,7 @@ function App(): React.JSX.Element {
   }
 
   return (
-    <div className={`app${queueOpen ? ' has-queue' : ''}`}>
+    <div className={`app${queueOpen ? ' has-queue' : ''}${selectedSongs.length > 0 ? ' has-selection' : ''}`}>
       <Sidebar
         view={view}
         counts={{
@@ -436,11 +532,28 @@ function App(): React.JSX.Element {
         onNavigate={navigateTop}
         onCreatePlaylist={() => setDialog({ kind: 'create', songs: [] })}
         onImportPlaylist={() => void importPlaylist()}
+        onDropSongs={handleDropSongs}
       />
 
       {/* key: đổi màn hình → cuộn về đầu, ô tìm kiếm trống */}
       <main className="content" key={history.length + view.name}>
         {renderView()}
+
+        {selectedSongs.length > 0 && (
+          <SelectionBar
+            count={selectedSongs.length}
+            allLiked={allSelectedLiked}
+            inPlaylist={view.name === 'playlist'}
+            onPlay={() => player.playAll(selectedSongs)}
+            onPlayNext={() => player.queuePlayNext(selectedSongs)}
+            onAddToQueue={() => player.queueAdd(selectedSongs)}
+            onAddToPlaylist={() => setDialog({ kind: 'add', songs: selectedPaths })}
+            onToggleLike={toggleLikeSelected}
+            onRemoveFromPlaylist={removeSelectedFromPlaylist}
+            onRemoveFromLibrary={confirmRemoveSelected}
+            onClear={clearSelection}
+          />
+        )}
       </main>
 
       {queueOpen && <QueuePanel player={player} onClose={toggleQueue} />}
@@ -503,6 +616,20 @@ function App(): React.JSX.Element {
           confirmLabel="Delete"
           danger
           onConfirm={() => void deletePlaylist(dialog.playlist)}
+          onClose={closeDialog}
+        />
+      )}
+
+      {dialog?.kind === 'remove' && (
+        <ConfirmDialog
+          title={`Remove ${dialog.songs.length} songs?`}
+          message="They will be removed from your library, playlists and listening history. The files stay on your disk."
+          confirmLabel="Remove"
+          danger
+          onConfirm={() => {
+            removeFromLibrary(dialog.songs)
+            clearSelection()
+          }}
           onClose={closeDialog}
         />
       )}

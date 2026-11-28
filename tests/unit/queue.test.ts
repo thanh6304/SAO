@@ -120,6 +120,11 @@ describe('hàng đợi người dùng', () => {
     expect(base.upNext).toEqual(['d', 'e'])
   })
 
+  it('nhiều bài: giữ đúng thứ tự đã chọn', () => {
+    expect(Q.playNext(base, ['x', 'y', 'z']).upNext).toEqual(['x', 'y', 'z', 'd', 'e'])
+    expect(Q.addToQueue(base, ['x', 'y']).upNext).toEqual(['d', 'e', 'x', 'y'])
+  })
+
   it('phát hàng đợi trước, rồi tiếp tục ngữ cảnh từ chỗ cũ', () => {
     expect(drain(base)).toEqual(['d', 'e', 'b', 'c', 'd', 'e'])
   })

@@ -592,6 +592,13 @@ ul {
   cursor: default;
 }
 
+/* Đang được chọn (Ctrl / Shift + click): nền đậm + viền trái cyan */
+.song-row.is-selected,
+.song-row.is-selected:hover {
+  background: var(--surface-active);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
 .song-row.is-missing > :not(.song-row__more) {
   opacity: 0.5;
 }
@@ -1743,7 +1750,60 @@ ul {
 }
 
 /* ========================================
-   19. UTILITIES
+   19. CHỌN NHIỀU BÀI
+   ======================================== */
+
+/* Dính ở cuối vùng nội dung (vùng này tự cuộn), nổi trên danh sách */
+.selection-bar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 16px;
+  padding: 10px 10px 10px 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 18px rgba(85, 207, 255, 0.15);
+  animation: toast-in 140ms ease-out;
+}
+
+.selection-bar__count {
+  color: var(--accent);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.selection-bar__actions {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.selection-bar .button {
+  padding: 6px 12px;
+}
+
+/* Đang chọn bài → thông báo lên góc trên (thanh thao tác nằm ở đáy hoặc ngay sau danh sách
+   tuỳ độ dài danh sách — không có độ cao cố định nào luôn tránh được nó) */
+.app.has-selection .toast-stack {
+  top: 20px;
+  bottom: auto;
+}
+
+/* Thanh bên trái: mục đang nhận bài kéo thả */
+.sidebar__item.is-drop-target {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  color: var(--text);
+}
+
+/* ========================================
+   20. UTILITIES
    ======================================== */
 
 .text-muted {

@@ -22,13 +22,14 @@ export interface Collections {
   renamePlaylist: (id: string, name: string) => Promise<void>
   deletePlaylist: (id: string) => Promise<boolean>
   addToPlaylist: (id: string, songs: string[]) => Promise<void>
-  removeFromPlaylist: (id: string, filePath: string) => Promise<void>
+  removeFromPlaylist: (id: string, filePaths: string | string[]) => Promise<void>
   movePlaylistSong: (id: string, from: number, to: number) => Promise<void>
   exportPlaylist: (id: string) => Promise<void>
   // Có thể import thêm bài vào thư viện → người gọi phải đưa result.import.added vào useLibrary
   importPlaylist: () => Promise<M3uImportResult | null>
 
   toggleLiked: (filePath: string) => Promise<void>
+  setLikedMany: (filePaths: string[], liked: boolean) => Promise<void>
   recordPlay: (filePath: string) => void
   clearRecent: () => Promise<void>
 
@@ -155,8 +156,8 @@ export function useCollections(notify: Notify): Collections {
   )
 
   const removeFromPlaylist = useCallback(
-    async (id: string, filePath: string): Promise<void> => {
-      const updated = await attempt(() => window.api.playlists.removeSong(id, filePath), 'Could not remove the song.')
+    async (id: string, filePaths: string | string[]): Promise<void> => {
+      const updated = await attempt(() => window.api.playlists.removeSong(id, filePaths), 'Could not remove the song.')
 
       if (updated) replacePlaylist(updated)
     },
@@ -224,10 +225,12 @@ export function useCollections(notify: Notify): Collections {
 
   const liked = useMemo(() => new Set(likedOrder), [likedOrder])
   const likedRef = useRef(liked)
+  const likedOrderRef = useRef(likedOrder)
 
   useEffect(() => {
     likedRef.current = liked
-  }, [liked])
+    likedOrderRef.current = likedOrder
+  }, [liked, likedOrder])
 
   const toggleLiked = useCallback(
     async (filePath: string): Promise<void> => {
@@ -242,6 +245,37 @@ export function useCollections(notify: Notify): Collections {
         setLikedOrder(saved)
       } else {
         setLikedOrder((current) => (next ? current.filter((item) => item !== filePath) : [...current, filePath]))
+      }
+    },
+    [attempt]
+  )
+
+  // Thích / bỏ thích nhiều bài (thanh thao tác khi chọn nhiều bài)
+  const setLikedMany = useCallback(
+    async (filePaths: string[], liked: boolean): Promise<void> => {
+      if (filePaths.length === 0) return
+
+      const before = likedOrderRef.current
+      const targets = new Set(filePaths)
+
+      // Đổi ngay trên giao diện, hoàn tác nếu main báo lỗi
+      setLikedOrder((current) =>
+        liked
+          ? [...current, ...filePaths.filter((filePath) => !current.includes(filePath))]
+          : current.filter((filePath) => !targets.has(filePath))
+      )
+
+      const saved = await attempt(() => window.api.playlists.setLikedMany(filePaths, liked), 'Could not update Liked Songs.')
+
+      setLikedOrder(saved ?? before)
+
+      if (saved) {
+        notifyRef.current(
+          liked
+            ? `Added ${filePaths.length === 1 ? '1 song' : `${filePaths.length} songs`} to Liked Songs.`
+            : `Removed ${filePaths.length === 1 ? '1 song' : `${filePaths.length} songs`} from Liked Songs.`,
+          'info'
+        )
       }
     },
     [attempt]
@@ -287,6 +321,7 @@ export function useCollections(notify: Notify): Collections {
     exportPlaylist,
     importPlaylist,
     toggleLiked,
+    setLikedMany,
     recordPlay,
     clearRecent,
     forgetSongs

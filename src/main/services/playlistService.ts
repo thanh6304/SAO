@@ -200,11 +200,13 @@ export async function addSongsToPlaylist(
   return { playlist: updated, added: toAdd.length, duplicates }
 }
 
-export async function removeSongFromPlaylist(id: unknown, filePath: unknown): Promise<Playlist> {
+// Bỏ một hoặc nhiều bài khỏi playlist (một lần ghi file)
+export async function removeSongFromPlaylist(id: unknown, filePaths: unknown): Promise<Playlist> {
   const playlist = findPlaylist(id)
+  const removed = new Set((Array.isArray(filePaths) ? filePaths : [filePaths]).filter((item) => typeof item === 'string'))
   const updated = replacePlaylist({
     ...playlist,
-    songs: playlist.songs.filter((item) => item !== filePath),
+    songs: playlist.songs.filter((item) => !removed.has(item)),
     updatedAt: Date.now()
   })
 
@@ -249,6 +251,27 @@ export async function setLiked(filePath: string, liked: boolean): Promise<string
   state = {
     ...state,
     liked: liked ? [...state.liked, filePath] : state.liked.filter((item) => item !== filePath)
+  }
+
+  await persist()
+
+  return state.liked
+}
+
+// Thích / bỏ thích nhiều bài trong MỘT lần ghi file. Giữ thứ tự truyền vào cho bài mới thích.
+export async function setLikedMany(filePaths: string[], liked: boolean): Promise<string[]> {
+  const current = new Set(state.liked)
+  const changed = liked
+    ? filePaths.filter((filePath) => !current.has(filePath))
+    : filePaths.filter((filePath) => current.has(filePath))
+
+  if (changed.length === 0) return state.liked
+
+  const removed = new Set(changed)
+
+  state = {
+    ...state,
+    liked: liked ? [...state.liked, ...new Set(changed)] : state.liked.filter((filePath) => !removed.has(filePath))
   }
 
   await persist()

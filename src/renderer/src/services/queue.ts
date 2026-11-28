@@ -259,12 +259,18 @@ export function cycleRepeat(state: QueueState): QueueState {
 // 5. USER QUEUE
 // ========================================
 
-export function playNext(state: QueueState, filePath: string): QueueState {
-  return { ...state, upNext: [filePath, ...state.upNext] }
+// Một hoặc nhiều bài. Nhiều bài: giữ ĐÚNG THỨ TỰ truyền vào (Play next [1, 2, 3] → phát 1, 2, 3
+// rồi mới tới hàng đợi cũ — không phải 3, 2, 1).
+export function playNext(state: QueueState, filePaths: string | readonly string[]): QueueState {
+  const items = typeof filePaths === 'string' ? [filePaths] : filePaths
+
+  return { ...state, upNext: [...items, ...state.upNext] }
 }
 
-export function addToQueue(state: QueueState, filePath: string): QueueState {
-  return { ...state, upNext: [...state.upNext, filePath] }
+export function addToQueue(state: QueueState, filePaths: string | readonly string[]): QueueState {
+  const items = typeof filePaths === 'string' ? [filePaths] : filePaths
+
+  return { ...state, upNext: [...state.upNext, ...items] }
 }
 
 export function removeFromQueue(state: QueueState, index: number): QueueState {

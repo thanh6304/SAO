@@ -1,5 +1,6 @@
 import { memo } from 'react'
 
+import type { SelectMode } from '../services/selection'
 import type { LibraryItem } from '../types'
 import { formatDuration } from '../utils/format'
 import { displayArtist } from '../utils/library'
@@ -10,6 +11,9 @@ import { HeartFilledIcon, HeartIcon, MoreIcon, PlayIcon, WarningIcon } from './i
 // SONG ROW
 // memo: khi đổi bài, chỉ dòng cũ và dòng mới re-render
 // ========================================
+
+// Kiểu dữ liệu khi kéo bài (thả vào playlist ở thanh bên trái): JSON mảng đường dẫn
+export const SONGS_DRAG_TYPE = 'application/x-sao-songs'
 
 // Kéo thả để sắp xếp (playlist). Object phải ỔN ĐỊNH (useMemo) để memo có tác dụng.
 export interface ReorderHandlers {
@@ -36,11 +40,19 @@ interface SongRowProps {
   isCurrent: boolean
   isPlaying: boolean
   isLiked: boolean
+  isSelected: boolean
 
   reorder?: ReorderHandlers
   dragState?: 'dragging' | 'target' | null
 
   onToggle: (song: LibraryItem) => void
+
+  // Ctrl / Shift + click → chọn (không phát)
+  onSelect: (song: LibraryItem, mode: SelectMode) => void
+
+  // Các bài sẽ được kéo đi khi kéo dòng này (cả nhóm đang chọn, hoặc riêng bài này)
+  getDragPaths: (song: LibraryItem) => string[]
+
   onToggleLike: (song: LibraryItem) => void
   onOpenMenu: (song: LibraryItem, x: number, y: number) => void
   onChooseArtwork: (song: LibraryItem) => void
@@ -60,9 +72,12 @@ function SongRow({
   isCurrent,
   isPlaying,
   isLiked,
+  isSelected,
   reorder,
   dragState = null,
   onToggle,
+  onSelect,
+  getDragPaths,
   onToggleLike,
   onOpenMenu,
   onChooseArtwork,
@@ -75,6 +90,7 @@ function SongRow({
     isCurrent && isPlaying && 'is-playing',
     !song.available && 'is-missing',
     isLiked && 'is-liked',
+    isSelected && 'is-selected',
     dragState === 'dragging' && 'is-dragging',
     dragState === 'target' && 'is-drop-target'
   ].filter(Boolean).join(' ')
@@ -92,11 +108,14 @@ function SongRow({
       tabIndex={0}
       aria-label={label}
       aria-disabled={!song.available}
-      draggable={reorder !== undefined}
-      onDragStart={reorder && ((event) => {
-        event.dataTransfer.effectAllowed = 'move'
-        reorder.start(index)
-      })}
+      aria-selected={isSelected}
+      // Luôn kéo được: thả vào playlist ở thanh bên trái. Trong trang playlist còn để sắp xếp.
+      draggable
+      onDragStart={(event) => {
+        event.dataTransfer.setData(SONGS_DRAG_TYPE, JSON.stringify(getDragPaths(song)))
+        event.dataTransfer.effectAllowed = reorder ? 'copyMove' : 'copy'
+        reorder?.start(index)
+      }}
       onDragOver={reorder && ((event) => {
         if (!reorder.isActive()) return
 
@@ -108,7 +127,18 @@ function SongRow({
         reorder.drop(index)
       })}
       onDragEnd={reorder?.end}
-      onClick={() => onToggle(song)}
+      onClick={(event) => {
+        // Ctrl (Cmd trên Mac) + click: chọn / bỏ chọn. Shift + click: chọn dải. Click thường: phát.
+        const toggle = event.ctrlKey || event.metaKey
+
+        if (event.shiftKey) {
+          onSelect(song, toggle ? 'range-add' : 'range')
+        } else if (toggle) {
+          onSelect(song, 'toggle')
+        } else {
+          onToggle(song)
+        }
+      }}
       onContextMenu={(event) => {
         event.preventDefault()
 

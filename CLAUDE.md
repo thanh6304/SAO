@@ -96,6 +96,7 @@ src/
         │                            # QueuePanel, ContextMenu
         ├── services/audioService.ts # bọc <audio>, tách khỏi React
         ├── services/queue.ts        # logic hàng đợi / shuffle / repeat — HÀM THUẦN, có test
+        ├── services/selection.ts    # chọn nhiều bài (Ctrl / Shift + click) — HÀM THUẦN, có test
         ├── services/listening.ts    # khi nào tính là "một lần nghe" — HÀM THUẦN, có test
         ├── utils/format.ts
         ├── utils/library.ts         # tìm kiếm (bỏ dấu), sắp xếp, gom album / nghệ sĩ — HÀM THUẦN
@@ -124,6 +125,11 @@ src/
   **Chỉ `PlaybackProgress` được đọc `currentTime`** — nó đổi ~4 lần/giây; đọc ở chỗ khác
   sẽ kéo cả danh sách bài re-render theo (đã đo: hiện SongList render 0 lần khi đang phát).
 - Callback truyền xuống `SongRow` (memo) phải ổn định (`useCallback`).
+- **Chọn nhiều bài**: click thường = PHÁT (giữ thói quen), Ctrl / Shift + click = chọn. State lựa chọn ở
+  App, cùng thứ tự hiển thị lúc chọn (`selectionState.list`) — thao tác nhóm theo đúng thứ tự người dùng
+  thấy. Chuyển màn hình → bỏ chọn. Bài bị xoá tự rời khỏi lựa chọn (`pruneSelection`, tính khi render).
+- ContextMenu đóng khi người dùng cuộn bằng con lăn (`wheel`), KHÔNG nghe `scroll`: trang tự đổi vị trí
+  cuộn (vd. thanh thao tác biến mất làm nội dung ngắn lại) cũng bắn scroll → menu vừa mở đã đóng.
 - Style viết trong `main.css` bằng class + CSS variable, không inline style
   (ngoại lệ: giá trị động như `--fill` của slider, kích thước ảnh).
 - Lỗi người dùng cần biết → `notify()` (toast), không chỉ `console.error`.
@@ -233,7 +239,7 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
 
 ---
 
-## 6. Trạng thái hiện tại (cập nhật 2026-11-28, sau Phase 7)
+## 6. Trạng thái hiện tại (cập nhật 2026-11-28, sau Phase 8)
 
 ### Đã xong và chạy được
 
@@ -336,6 +342,10 @@ lần và mọi test lỗi "Cannot read properties of undefined (reading 'config
   `app.setPath('userData', <bản sao>)` rồi `require('out/main/index.js')`, sau đó điều khiển
   cửa sổ qua `webContents.executeJavaScript` / `sendInputEvent` (phím, chuột phải thật).
   **Luôn dùng BẢN SAO userData** — không ghi vào thư viện thật của người dùng.
+- Harness đặt `SAO_DISABLE_ONLINE_ARTWORK=1`: e2e KHÔNG gọi MusicBrainz. Trước đây kết quả tìm ảnh về
+  ngẫu nhiên → nút "Choose artwork" hiện giữa chừng → click trượt vào nó, mở hộp chọn ảnh (Phase 8).
+- `clickRow` / `rightClickRow` bấm vào chữ tên bài và kiểm tra phần tử dưới con trỏ trước khi bấm —
+  click trượt sẽ báo rõ bị che bởi phần tử nào.
 - `capturePage` trả về **khung hình cũ** khi cửa sổ bị che → gọi `setBackgroundThrottling(false)`,
   `setAlwaysOnTop(true)`, `focus()`, `invalidate()` rồi chờ ~500ms trước khi chụp.
 - `focus()` cửa sổ làm ContextMenu đóng (đóng khi `blur` là thiết kế có chủ đích).
@@ -348,8 +358,7 @@ lần và mọi test lỗi "Cannot read properties of undefined (reading 'config
   tính theo thời gian BÀI nên 30 giây bài ≈ 8 giây thật.
 - File mẫu cắt ngắn giữ header thời lượng của file gốc (292 giây cho ~25 giây âm thanh): tua quá
   phần dữ liệu thật → lỗi code=2. Đó là lỗi của dữ liệu mẫu, không phải của app (đã kiểm chứng).
-- Kịch bản test hàng đợi (57 case), tiện ích thư viện (24), lượt nghe + M3U (21), e2e Phase 4 (28),
-  Phase 5 (38), Phase 6 (45)
+- Hiện có: 117 unit test (`npm test`), 96 kiểm tra e2e trong 4 kịch bản (`npm run test:e2e`).
   hiện nằm ngoài repo — chuyển thành Vitest / Playwright ở Phase 7.
 
 ### Kiến thức về music-metadata v13 (đã kiểm chứng)
@@ -477,16 +486,18 @@ Nền móng cho mọi phase sau: các view Album / Artist / Playlist cần có c
       làm "Publisher" trong Programs. Ký số code (bỏ cảnh báo SmartScreen) cần chứng chỉ trả phí.
 - [ ] **Kiểm tra tay**: cài installer thật, mở app từ Start menu, gỡ cài đặt (thư viện phải còn)
 
-### Phase 8 — Chọn nhiều bài
+### Phase 8 — Chọn nhiều bài ✅
 
 Thiếu tính năng này thì mọi thao tác trên thư viện lớn phải lặp lại từng bài.
 
-- [ ] Ctrl + click chọn / bỏ chọn, Shift + click chọn một dải, Ctrl + A chọn hết, Esc bỏ chọn
+- [x] Ctrl + click chọn / bỏ chọn, Shift + click chọn một dải, Ctrl + A chọn hết, Esc bỏ chọn
       (click thường vẫn là phát — giữ thói quen đã có)
-- [ ] Thanh thao tác khi đang chọn: Play, Play next, Add to queue, Add to playlist, Like, Remove
-- [ ] Menu chuột phải áp dụng cho cả nhóm đang chọn
-- [ ] Kéo các bài đang chọn thả vào playlist ở thanh bên trái
-- [ ] Xoá nhiều bài khỏi thư viện có hộp xác nhận
+- [x] Thanh thao tác khi đang chọn: Play, Play next, Add to queue, Add to playlist, Like, Remove
+- [x] Menu chuột phải áp dụng cho cả nhóm đang chọn
+- [x] Kéo các bài đang chọn thả vào playlist ở thanh bên trái
+- [x] Xoá nhiều bài khỏi thư viện có hộp xác nhận
+- [ ] **Kiểm tra tay**: kéo thả THẬT bằng chuột vào playlist ở thanh bên trái (e2e chỉ giả lập được
+      sự kiện kéo thả, không kéo bằng chuột thật được)
 
 ### Phase 9 — Giao diện tiếng Việt + Cài đặt
 
