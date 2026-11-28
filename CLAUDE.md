@@ -700,12 +700,13 @@ Thiếu tính năng này thì mọi thao tác trên thư viện lớn phải l�
 - [ ] **Kiểm tra tay**: bấm sang VS Code THẬT khi link đang phát; MV hay nghe (video nào bị cấm nhúng thì phải thấy thông báo và nút mở YouTube);
       quảng cáo hiển thị bình thường; nghe được tiếng; thu nhỏ cửa sổ thì tạm dừng; bản cài đặt chạy được
 
-### Phase 15 — Đồng bộ online (desktop) ✅ (chưa thử với dịch vụ thật)
+### Phase 15 — Đồng bộ online (desktop) ✅ (B2 thật: đã tải LÊN được; chiều tải VỀ chưa thử)
 
 - [x] Tải lên / tải về, danh sách bài là một file trong kho; xoá ở một máy KHÔNG xoá máy kia
 - [x] Online là phần thêm; khoá mã hoá bằng `safeStorage`; chỉ kho riêng
 - [x] Sửa thông tin file, lọc theo loại, nhớ vị trí cửa sổ (làm cùng đợt)
-- [ ] **Kiểm tra tay với Backblaze B2 THẬT** (mới thử với kho S3 giả): kết nối bằng khoá giới hạn một kho; đồng bộ
+- [x] Backblaze B2 thật: kết nối bằng khoá một kho, tải lên, thấy file trong kho (người dùng xác nhận 2026-11-29)
+- [ ] **Kiểm tra tay**: đồng bộ
       hai máy hoặc hai thư mục dữ liệu; file MV lớn; mất mạng giữa chừng
 
 ### Phase 16 — App điện thoại Android
