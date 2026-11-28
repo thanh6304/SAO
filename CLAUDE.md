@@ -51,6 +51,10 @@ node scripts/generate-icons.cjs  # sinh lại icon từ build/icon.svg
 
 ---
 
+**Sao lưu mã nguồn:** remote `backup` = `D:/Backup/music-app.git` (ổ cứng khác với ổ chứa dự án). Sau khi
+commit chạy `git push` (nhánh main đã theo dõi remote này). Khôi phục: `git clone D:/Backup/music-app.git`.
+Chưa có bản sao ngoài máy (GitHub...).
+
 ## 3. Cấu trúc source
 
 ```
