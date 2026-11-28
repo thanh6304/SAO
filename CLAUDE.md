@@ -626,6 +626,27 @@ Thiếu tính năng này thì mọi thao tác trên thư viện lớn phải l�
 - [x] **Kiểm tra tay** (người dùng xác nhận đạt 2026-11-29, bản cài đặt): thông báo Windows hiện thật; biểu tượng và menu khay; toàn màn hình;
       lời với file nhạc thật; đổi nơi lưu sang ổ khác rồi mở lại; rút ổ đó và mở app (phải hỏi)
 
+### Phase 13 — Phát video MV (desktop)
+
+- [ ] Import MP4 / WebM vào chung thư viện (hàng đợi, playlist như bài nhạc); loại không phát được thì báo lúc import
+- [ ] Video hiện ở màn hình "Đang phát", có toàn màn hình; gapless / crossfade chỉ áp cho file âm thanh
+- [ ] `sao-audio://` phải đọc theo luồng: hiện có đường nạp cả đoạn / cả file vào bộ nhớ, không ổn với video lớn
+
+### Phase 14 — Đồng bộ online (desktop)
+
+Mục đích (người dùng, 2026-11-29): thêm bài ở máy tính hoặc điện thoại thì máy kia thấy và tải về. Cần khoảng
+10 GB miễn phí. Đề xuất Backblaze B2 (API kiểu S3, đổi sang Cloudflare R2 được) — **người dùng CHƯA chốt**.
+
+- [ ] Tải lên / tải về, danh sách bài là một file trong kho (chưa cần database); xoá ở một máy KHÔNG xoá máy kia
+- [ ] Online là phần thêm, không mạng vẫn dùng đủ. Khoá do người dùng nhập trong Cài đặt, mã hoá bằng
+      `safeStorage`, KHÔNG BAO GIỜ nằm trong mã nguồn (kho GitHub công khai)
+- [ ] Chỉ kho riêng của người dùng, không làm chia sẻ công khai (bản quyền)
+
+### Phase 15 — App điện thoại Android
+
+- [ ] Tách phần dùng chung (type, i18n, hàng đợi, tìm kiếm, giao thức đồng bộ) khỏi code Electron
+- [ ] App Android (điện thoại của người dùng là Android): phát nhạc / video, phát nền, đồng bộ, tuỳ chọn chỉ Wi-Fi
+
 ### Để sau (chưa xếp phase)
 
 Equalizer, tốc độ phát, smart playlist, chấm sao, sửa tag trong app, tìm bài trùng, xem theo
