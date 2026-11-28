@@ -86,7 +86,13 @@ function App({ initialSettings }: AppProps): React.JSX.Element {
     settings.info.settings.onlineArtwork && !settings.info.onlineArtworkForcedOff
   )
   const collections = useCollections(notify)
-  const player = usePlayer(library.songs, library.loaded, notify, collections.recordPlay)
+  const player = usePlayer(
+    library.songs,
+    library.loaded,
+    notify,
+    collections.recordPlay,
+    settings.info.settings
+  )
 
   const [pickerFilePath, setPickerFilePath] = useState<string | null>(null)
   const [queueOpen, setQueueOpen] = useState(false)

@@ -75,11 +75,32 @@ function apicFrame(png) {
   return Buffer.concat([header, body])
 }
 
+// Frame TXXX (tag tự do, vd. ReplayGain): mã hoá 0 = Latin-1, "tên NUL giá trị"
+function userFrame(name, value) {
+  const body = Buffer.concat([
+    Buffer.from([0]),
+    Buffer.from(name, 'latin1'),
+    Buffer.from([0]),
+    Buffer.from(value, 'latin1')
+  ])
+  const header = Buffer.alloc(10)
+
+  header.write('TXXX', 0, 'ascii')
+  header.writeUInt32BE(body.length, 4)
+
+  return Buffer.concat([header, body])
+}
+
 function id3Tag(tags) {
   const frames = Buffer.concat(
     Object.entries(tags)
       .filter(([, value]) => value !== undefined && value !== null)
-      .map(([id, value]) => (id === 'APIC' ? apicFrame(value) : id3Frame(id, value)))
+      .map(([id, value]) => {
+        if (id === 'APIC') return apicFrame(value)
+        if (id === 'TXXX') return Buffer.concat(Object.entries(value).map(([name, text]) => userFrame(name, text)))
+
+        return id3Frame(id, value)
+      })
   )
   const size = frames.length
   const header = Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 0]) // "ID3" v2.3

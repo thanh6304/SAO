@@ -213,6 +213,10 @@ export function ExportIcon(props: IconProps): React.JSX.Element {
   return <Svg {...props}><path d="M12 3 7.5 7.5 8.9 8.9 11 6.8V15h2V6.8l2.1 2.1 1.4-1.4zM4 14h2v5h12v-5h2v7H4z" /></Svg>
 }
 
+export function MoonIcon(props: IconProps): React.JSX.Element {
+  return <Svg {...props}><path d="M12 3a9 9 0 1 0 9 9c0-.5 0-.9-.1-1.4a5.4 5.4 0 0 1-9.5-3.5c0-1.4.5-2.7 1.4-3.7A9 9 0 0 0 12 3" /></Svg>
+}
+
 export function SettingsIcon(props: IconProps): React.JSX.Element {
   return (
     <Svg {...props}>

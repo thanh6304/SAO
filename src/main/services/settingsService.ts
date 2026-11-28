@@ -1,4 +1,4 @@
-import type { AppSettings } from '../../shared/types'
+import type { AppSettings, NormalizationMode } from '../../shared/types'
 import { isLanguageSetting } from '../../shared/i18n'
 import { createJsonStore } from './jsonStore'
 
@@ -14,8 +14,18 @@ import { createJsonStore } from './jsonStore'
 
 export const DEFAULT_SETTINGS: AppSettings = {
   language: 'auto',
-  onlineArtwork: true
+  onlineArtwork: true,
+  normalization: 'off',
+  crossfadeSeconds: 0
 }
+
+export const MAX_CROSSFADE_SECONDS = 12
+
+const isNormalization = (value: unknown): value is NormalizationMode =>
+  value === 'off' || value === 'track' || value === 'album'
+
+const isCrossfade = (value: unknown): value is number =>
+  Number.isInteger(value) && (value as number) >= 0 && (value as number) <= MAX_CROSSFADE_SECONDS
 
 // Đọc từ file (có thể bị sửa tay): field sai kiểu → giá trị mặc định
 export function parseSettings(value: unknown): AppSettings {
@@ -23,7 +33,9 @@ export function parseSettings(value: unknown): AppSettings {
 
   return {
     language: isLanguageSetting(data.language) ? data.language : DEFAULT_SETTINGS.language,
-    onlineArtwork: typeof data.onlineArtwork === 'boolean' ? data.onlineArtwork : DEFAULT_SETTINGS.onlineArtwork
+    onlineArtwork: typeof data.onlineArtwork === 'boolean' ? data.onlineArtwork : DEFAULT_SETTINGS.onlineArtwork,
+    normalization: isNormalization(data.normalization) ? data.normalization : DEFAULT_SETTINGS.normalization,
+    crossfadeSeconds: isCrossfade(data.crossfadeSeconds) ? data.crossfadeSeconds : DEFAULT_SETTINGS.crossfadeSeconds
   }
 }
 
@@ -45,6 +57,16 @@ export function applySettingsPatch(current: AppSettings, patch: unknown): AppSet
   if ('onlineArtwork' in data) {
     if (typeof data.onlineArtwork !== 'boolean') throw new Error('Invalid onlineArtwork')
     next.onlineArtwork = data.onlineArtwork
+  }
+
+  if ('normalization' in data) {
+    if (!isNormalization(data.normalization)) throw new Error('Invalid normalization')
+    next.normalization = data.normalization
+  }
+
+  if ('crossfadeSeconds' in data) {
+    if (!isCrossfade(data.crossfadeSeconds)) throw new Error('Invalid crossfade')
+    next.crossfadeSeconds = data.crossfadeSeconds
   }
 
   return next

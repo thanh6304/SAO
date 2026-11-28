@@ -98,6 +98,9 @@ export async function getSongMetadata(
     year: validYear(metadata.common.year),
     genre: cleanText(metadata.common.genres?.filter(Boolean).join(', ')),
 
+    trackGain: replayGain(metadata.common.replayGainTrackGain?.dB),
+    albumGain: replayGain(metadata.common.replayGainAlbumGain?.dB),
+
     artworkDataUrl: artworkDataUrl,
     artworkSource: artworkDataUrl ? 'embedded' : 'none'
   }
@@ -117,6 +120,11 @@ function cleanText(value: string | undefined | null): string | null {
 // Số thứ tự track / disc: chỉ nhận số nguyên dương
 function positiveInteger(value: number | null | undefined): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null
+}
+
+// ReplayGain hợp lý nằm trong khoảng vài chục dB; ngoài đó là tag hỏng
+function replayGain(value: number | undefined): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 60 ? value : null
 }
 
 // Năm phát hành hợp lý (tag hỏng hay ghi 0 hoặc 9999)

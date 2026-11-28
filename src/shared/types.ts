@@ -32,6 +32,10 @@ export interface SongMetadata {
   year: number | null
   genre: string | null
 
+  // ReplayGain (dB), null = file không có tag
+  trackGain: number | null
+  albumGain: number | null
+
   artworkDataUrl: string | null
   artworkSource: ArtworkSource
 }
@@ -214,10 +218,17 @@ export interface M3uImportResult {
 // SETTINGS (Phase 9)
 // ========================================
 
+// Cân bằng âm lượng theo tag ReplayGain
+export type NormalizationMode = 'off' | 'track' | 'album'
+
 export interface AppSettings {
   // 'auto' = theo ngôn ngữ hệ điều hành
   language: LanguageSetting
   onlineArtwork: boolean
+  normalization: NormalizationMode
+
+  // Số giây chồng hai bài khi tự chuyển bài (0 = tắt)
+  crossfadeSeconds: number
 }
 
 // settings:get — cài đặt + thông tin hệ thống mà trang Cài đặt cần

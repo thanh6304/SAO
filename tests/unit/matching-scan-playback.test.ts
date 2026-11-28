@@ -18,7 +18,7 @@ const { parsePlaybackSnapshot } = await import('../../src/main/services/playback
 
 const song: SongMetadata = {
   filePath: '', fileName: '', format: '', artworkDataUrl: null, artworkSource: 'none',
-  albumArtist: null, trackNumber: null, discNumber: null, year: null, genre: null,
+  albumArtist: null, trackNumber: null, discNumber: null, year: null, genre: null, trackGain: null, albumGain: null,
   title: 'Bohemian Rhapsody', artist: 'Queen', album: 'A Night at the Opera', duration: 355
 }
 

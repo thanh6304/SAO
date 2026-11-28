@@ -69,6 +69,8 @@ export interface StoredSong {
   discNumber: number | null
   year: number | null
   genre: string | null
+  trackGain: number | null
+  albumGain: number | null
 
   artworkSource: ArtworkSource
   artworkFile: string | null
@@ -173,12 +175,15 @@ function parseStoredSong(value: unknown): StoredSong | null {
     discNumber: optionalNumber(song.discNumber),
     year: optionalNumber(song.year),
     genre: optionalText(song.genre),
+    trackGain: optionalNumber(song.trackGain),
+    albumGain: optionalNumber(song.albumGain),
 
     artworkSource,
     artworkFile,
     artworkStatus,
 
-    fileSize: optionalNumber(song.fileSize),
+    // Bản ghi lưu trước Phase 11 chưa đọc ReplayGain → bỏ dấu vết để lần refresh đọc lại file một lần
+    fileSize: song.trackGain === undefined ? null : optionalNumber(song.fileSize),
     fileModifiedAt: optionalNumber(song.fileModifiedAt),
 
     addedAt: typeof song.addedAt === 'number' ? song.addedAt : Date.now()
@@ -530,6 +535,8 @@ export async function toLibrarySongs(
       discNumber: song.discNumber,
       year: song.year,
       genre: song.genre,
+      trackGain: song.trackGain,
+      albumGain: song.albumGain,
 
       artworkUrl,
       artworkSource: hasArtwork ? song.artworkSource : 'none',
@@ -557,7 +564,7 @@ export async function getLibrarySongs(
 function metadataFields(metadata: SongMetadata, stamp: FileStamp): Pick<
   StoredSong,
   'fileName' | 'title' | 'artist' | 'album' | 'duration' | 'format' | 'albumArtist' |
-  'trackNumber' | 'discNumber' | 'year' | 'genre' | 'fileSize' | 'fileModifiedAt'
+  'trackNumber' | 'discNumber' | 'year' | 'genre' | 'trackGain' | 'albumGain' | 'fileSize' | 'fileModifiedAt'
 > {
   return {
     fileName: metadata.fileName,
@@ -572,6 +579,8 @@ function metadataFields(metadata: SongMetadata, stamp: FileStamp): Pick<
     discNumber: metadata.discNumber,
     year: metadata.year,
     genre: metadata.genre,
+    trackGain: metadata.trackGain,
+    albumGain: metadata.albumGain,
 
     fileSize: stamp.size,
     fileModifiedAt: stamp.modifiedAt

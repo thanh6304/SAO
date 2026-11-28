@@ -1,3 +1,4 @@
+import { crossfadeLevels, effectiveCrossfade } from './gain'
 import { t } from './i18n'
 
 export type AudioStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'error'
@@ -11,6 +12,28 @@ export interface AudioState {
   muted: boolean
 }
 
+// Một "đầu đĩa". App có hai cái: một đang phát, một nạp sẵn bài kế (để chuyển bài liền mạch).
+interface Deck {
+  audio: HTMLAudioElement
+
+  // Hệ số cân bằng âm lượng của bài đang nạp
+  gain: number
+
+  // Hệ số crossfade (1 = bình thường)
+  fade: number
+
+  // URL đã đưa vào thẻ. KHÔNG so với audio.src: trình duyệt chuẩn hoá lại URL (thêm "/" cuối)
+  source: string | null
+}
+
+interface PreparedSource {
+  source: string
+  gain: number
+}
+
+// Nhịp cập nhật âm lượng khi crossfade
+const FADE_STEP_MS = 50
+
 /**
  * Keeps browser audio APIs out of React components. The renderer only receives
  * an internal Electron URL, never a local file-system path.
@@ -18,11 +41,27 @@ export interface AudioState {
  * React reads state through `useAudioValue` (useSyncExternalStore), so each component
  * re-renders only when the value it selects changes — `currentTime` ticks ~4×/s and
  * must not re-render the whole song list.
+ *
+ * Chuyển bài liền mạch:
+ *   1. Player gọi `prepare()` với bài sẽ phát tiếp → nạp sẵn vào deck rảnh
+ *   2. Bài hiện tại hết (hoặc còn đúng số giây crossfade) → phát deck kia ngay,
+ *      rồi báo `onAdvance` để player cập nhật hàng đợi. Không có gì nạp sẵn → báo `onEnded`.
  */
 class AudioService {
-  private readonly audio = new Audio()
+  private active: Deck = this.createDeck()
+  private standby: Deck = this.createDeck()
   private readonly listeners = new Set<() => void>()
   private readonly endedListeners = new Set<() => void>()
+  private readonly advanceListeners = new Set<() => void>()
+
+  // Bài kế đã được yêu cầu nạp (có thể đang đợi crossfade trước đó kết thúc)
+  private prepared: PreparedSource | null = null
+  private fadeTimer: number | null = null
+  private crossfadeSeconds = 0
+
+  private userVolume = 1
+  private userMuted = false
+
   private state: AudioState = {
     status: 'idle',
     error: null,
@@ -30,28 +69,6 @@ class AudioService {
     duration: null,
     volume: 1,
     muted: false
-  }
-
-  constructor() {
-    this.audio.addEventListener('playing', () => this.updateState('playing'))
-    this.audio.addEventListener('loadedmetadata', () => this.updateState(this.state.status, this.state.error))
-    this.audio.addEventListener('durationchange', () => this.updateState(this.state.status, this.state.error))
-    this.audio.addEventListener('timeupdate', () => this.updateState(this.state.status, this.state.error))
-    this.audio.addEventListener('seeked', () => this.updateState(this.state.status, this.state.error))
-    this.audio.addEventListener('volumechange', () => this.updateState(this.state.status, this.state.error))
-    this.audio.addEventListener('pause', () => {
-      if (!this.audio.ended) this.updateState('paused')
-    })
-    this.audio.addEventListener('ended', () => {
-      this.updateState('ended')
-      this.endedListeners.forEach((listener) => listener())
-    })
-    this.audio.addEventListener('error', () => {
-      const errorCode = this.audio.error?.code
-      const errorMessage = this.getErrorMessage(errorCode)
-      console.error(`Audio element error: code=${errorCode ?? 'unknown'} source=${this.audio.currentSrc}`)
-      this.updateState('error', errorMessage)
-    })
   }
 
   // Arrow properties: useSyncExternalStore needs stable function references
@@ -69,7 +86,7 @@ class AudioService {
   }
 
   /**
-   * Fires once per track end. Use this for auto-advance instead of watching
+   * Fires once per track end when nothing was prepared. Use this for auto-advance instead of watching
    * `status === 'ended'` in an effect, which would set state inside the effect.
    */
   onEnded(listener: () => void): () => void {
@@ -78,17 +95,33 @@ class AudioService {
     return () => this.endedListeners.delete(listener)
   }
 
-  async play(source: string): Promise<void> {
-    if (this.audio.src !== source) {
-      this.audio.src = source
-      this.audio.load()
+  /** Fires when playback has moved on to the prepared source. */
+  onAdvance(listener: () => void): () => void {
+    this.advanceListeners.add(listener)
+
+    return () => this.advanceListeners.delete(listener)
+  }
+
+  async play(source: string, gain = 1): Promise<void> {
+    this.reset()
+
+    const deck = this.active
+
+    deck.gain = gain
+    this.applyVolume(deck)
+
+    if (deck.source !== source) {
+      this.setSource(deck, source)
     }
 
     this.updateState('loading')
 
     try {
-      await this.audio.play()
+      await deck.audio.play()
     } catch (error) {
+      // Người dùng chọn bài khác khi bài này chưa kịp phát → không phải lỗi
+      if (error instanceof DOMException && error.name === 'AbortError') return
+
       console.error('Audio playback failed:', error)
       this.updateState('error', t().audioError.cannotPlay)
       throw error
@@ -99,17 +132,22 @@ class AudioService {
    * Loads a source WITHOUT playing it, optionally at a start position.
    * Used to restore the last song when the app reopens.
    */
-  load(source: string, startAt = 0): void {
-    this.audio.src = source
-    this.audio.load()
+  load(source: string, startAt = 0, gain = 1): void {
+    this.reset()
+
+    const deck = this.active
+
+    deck.gain = gain
+    this.applyVolume(deck)
+    this.setSource(deck, source)
 
     if (startAt > 0) {
-      this.audio.addEventListener(
+      deck.audio.addEventListener(
         'loadedmetadata',
         () => {
-          if (Number.isFinite(this.audio.duration)) {
+          if (Number.isFinite(deck.audio.duration)) {
             // Bài ngắn hơn vị trí đã lưu (file bị thay) → về đầu bài
-            this.audio.currentTime = startAt < this.audio.duration ? startAt : 0
+            deck.audio.currentTime = startAt < deck.audio.duration ? startAt : 0
           }
         },
         { once: true }
@@ -119,27 +157,53 @@ class AudioService {
     this.updateState('paused')
   }
 
+  /** Preloads the source that should follow the current one. */
+  prepare(source: string, gain = 1): void {
+    this.prepared = { source, gain }
+
+    // Đang crossfade thì deck kia còn bận → nạp khi fade xong
+    if (this.fadeTimer === null) this.loadPrepared()
+  }
+
+  cancelPrepared(): void {
+    this.prepared = null
+
+    if (this.fadeTimer === null) this.unload(this.standby)
+  }
+
+  setCrossfade(seconds: number): void {
+    this.crossfadeSeconds = Math.max(0, seconds)
+  }
+
+  /** Volume factor of the song playing now (normalization setting changed). */
+  setGain(gain: number): void {
+    this.active.gain = gain
+    this.applyVolume(this.active)
+  }
+
   pause(): void {
-    this.audio.pause()
+    this.finishFade()
+    this.active.audio.pause()
   }
 
   /** Stops playback and unloads the current source. */
   stop(): void {
-    this.audio.pause()
-    this.audio.removeAttribute('src')
-    this.audio.load()
+    this.reset()
+    this.unload(this.active)
     this.updateState('idle')
   }
 
   async resume(): Promise<void> {
-    if (!this.audio.src) {
+    const { audio } = this.active
+
+    if (!audio.src) {
       throw new Error('No audio source is loaded')
     }
 
     this.updateState('loading')
 
     try {
-      await this.audio.play()
+      await audio.play()
     } catch (error) {
       console.error('Audio resume failed:', error)
       this.updateState('error', t().audioError.cannotResume)
@@ -148,17 +212,20 @@ class AudioService {
   }
 
   seek(seconds: number): void {
-    if (!Number.isFinite(seconds) || !Number.isFinite(this.audio.duration)) {
+    const { audio } = this.active
+
+    if (!Number.isFinite(seconds) || !Number.isFinite(audio.duration)) {
       return
     }
 
-    this.audio.currentTime = Math.min(Math.max(seconds, 0), this.audio.duration)
+    this.finishFade()
+    audio.currentTime = Math.min(Math.max(seconds, 0), audio.duration)
     this.updateState(this.state.status, this.state.error)
   }
 
   /** Seeks relative to the current position (keyboard ←/→). */
   seekBy(seconds: number): void {
-    this.seek(this.audio.currentTime + seconds)
+    this.seek(this.active.audio.currentTime + seconds)
   }
 
   setVolume(volume: number): void {
@@ -167,29 +234,230 @@ class AudioService {
     }
 
     // Làm tròn 2 chữ số: cộng dồn 0.05 nhiều lần sinh ra 0.8499999999999999
-    this.audio.volume = Math.round(Math.min(Math.max(volume, 0), 1) * 100) / 100
+    this.userVolume = Math.round(Math.min(Math.max(volume, 0), 1) * 100) / 100
 
-    if (this.audio.volume > 0) {
-      this.audio.muted = false
+    if (this.userVolume > 0) {
+      this.userMuted = false
     }
+
+    this.volumeChanged()
   }
 
   toggleMute(): void {
-    this.audio.muted = !this.audio.muted
+    this.setMuted(!this.userMuted)
   }
 
   setMuted(muted: boolean): void {
-    this.audio.muted = muted
+    this.userMuted = muted
+    this.volumeChanged()
+  }
+
+  // ========================================
+  // INTERNAL
+  // ========================================
+
+  private createDeck(): Deck {
+    const audio = new Audio()
+    const deck: Deck = { audio, gain: 1, fade: 1, source: null }
+
+    audio.preload = 'auto'
+
+    // Chỉ deck ĐANG PHÁT được cập nhật trạng thái giao diện
+    const on = (event: string, handle: () => void): void => {
+      audio.addEventListener(event, () => {
+        if (this.active === deck) handle()
+      })
+    }
+
+    const refresh = (): void => this.updateState(this.state.status, this.state.error)
+
+    on('playing', () => this.updateState('playing'))
+    on('loadedmetadata', refresh)
+    on('durationchange', refresh)
+    on('seeked', refresh)
+    on('timeupdate', () => {
+      this.maybeCrossfade()
+      refresh()
+    })
+    on('pause', () => {
+      if (!audio.ended) this.updateState('paused')
+    })
+    on('ended', () => this.handleEnded())
+    on('error', () => {
+      const errorCode = audio.error?.code
+
+      console.error(`Audio element error: code=${errorCode ?? 'unknown'} source=${audio.currentSrc}`)
+      this.updateState('error', this.getErrorMessage(errorCode))
+    })
+
+    // Deck còn lại: bài nạp sẵn hỏng → bỏ, hết bài sẽ đi đường thường (onEnded) và báo lỗi ở đó.
+    // Bài đang fade ra mà hết → kết thúc crossfade.
+    audio.addEventListener('error', () => {
+      if (this.standby === deck && this.fadeTimer === null) this.prepared = null
+    })
+    audio.addEventListener('ended', () => {
+      if (this.standby === deck) this.finishFade()
+    })
+
+    return deck
+  }
+
+  private loadPrepared(): void {
+    if (!this.prepared) return
+
+    const deck = this.standby
+
+    deck.gain = this.prepared.gain
+    deck.fade = 1
+    this.applyVolume(deck)
+    this.setSource(deck, this.prepared.source)
+  }
+
+  private setSource(deck: Deck, source: string): void {
+    deck.source = source
+    deck.audio.src = source
+    deck.audio.load()
+  }
+
+  // Bài kế đã nạp đủ để phát ngay
+  private get ready(): boolean {
+    const { audio } = this.standby
+
+    return (
+      this.prepared !== null &&
+      this.fadeTimer === null &&
+      this.standby.source === this.prepared.source &&
+      audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA
+    )
+  }
+
+  private handleEnded(): void {
+    if (this.ready) {
+      this.advance(0)
+      return
+    }
+
+    this.updateState('ended')
+    this.endedListeners.forEach((listener) => listener())
+  }
+
+  private maybeCrossfade(): void {
+    const { audio } = this.active
+
+    if (this.crossfadeSeconds <= 0 || audio.paused || !this.ready) return
+
+    const fade = effectiveCrossfade(this.crossfadeSeconds, audio.duration)
+    const remaining = audio.duration - audio.currentTime
+
+    if (fade > 0 && remaining > 0 && remaining <= fade) {
+      this.advance(remaining)
+    }
+  }
+
+  // Chuyển sang deck nạp sẵn. fadeSeconds > 0: hai bài chồng lên nhau trong lúc đó.
+  private advance(fadeSeconds: number): void {
+    const outgoing = this.active
+    const incoming = this.standby
+
+    this.active = incoming
+    this.standby = outgoing
+    this.prepared = null
+
+    if (fadeSeconds > 0) {
+      this.startFade(fadeSeconds * 1000)
+    } else {
+      this.unload(outgoing)
+    }
+
+    incoming.audio.play().catch((error) => {
+      console.error('Audio playback failed:', error)
+      this.updateState('error', t().audioError.cannotPlay)
+    })
+
+    // Player cập nhật bài hiện tại TRƯỚC khi giao diện thấy thời gian của deck mới
+    this.advanceListeners.forEach((listener) => listener())
+    this.updateState('loading')
+  }
+
+  private startFade(durationMs: number): void {
+    const start = performance.now()
+
+    const step = (): void => {
+      // Tính theo thời gian thực → timer bị trình duyệt làm chậm vẫn kết thúc đúng lúc
+      const progress = (performance.now() - start) / durationMs
+      const levels = crossfadeLevels(progress)
+
+      this.active.fade = levels.incoming
+      this.standby.fade = levels.outgoing
+      this.applyVolume(this.active)
+      this.applyVolume(this.standby)
+
+      if (progress >= 1) this.finishFade()
+    }
+
+    this.fadeTimer = window.setInterval(step, FADE_STEP_MS)
+    step()
+  }
+
+  private finishFade(): void {
+    if (this.fadeTimer === null) return
+
+    window.clearInterval(this.fadeTimer)
+    this.fadeTimer = null
+
+    this.active.fade = 1
+    this.applyVolume(this.active)
+    this.unload(this.standby)
+    this.loadPrepared()
+  }
+
+  // Bỏ bài nạp sẵn và crossfade đang dở (người dùng tự chọn bài / dừng)
+  private reset(): void {
+    this.prepared = null
+
+    if (this.fadeTimer !== null) {
+      window.clearInterval(this.fadeTimer)
+      this.fadeTimer = null
+      this.active.fade = 1
+    }
+
+    this.unload(this.standby)
+  }
+
+  private unload(deck: Deck): void {
+    deck.fade = 1
+    deck.source = null
+
+    if (!deck.audio.getAttribute('src')) return
+
+    deck.audio.pause()
+    deck.audio.removeAttribute('src')
+    deck.audio.load()
+  }
+
+  private applyVolume(deck: Deck): void {
+    deck.audio.volume = Math.min(1, Math.max(0, this.userVolume * deck.gain * deck.fade))
+    deck.audio.muted = this.userMuted
+  }
+
+  private volumeChanged(): void {
+    this.applyVolume(this.active)
+    this.applyVolume(this.standby)
+    this.updateState(this.state.status, this.state.error)
   }
 
   private updateState(status: AudioStatus, error: string | null = null): void {
+    const { audio } = this.active
+
     this.state = {
       status,
       error,
-      currentTime: Number.isFinite(this.audio.currentTime) ? this.audio.currentTime : 0,
-      duration: Number.isFinite(this.audio.duration) ? this.audio.duration : null,
-      volume: this.audio.volume,
-      muted: this.audio.muted
+      currentTime: Number.isFinite(audio.currentTime) ? audio.currentTime : 0,
+      duration: Number.isFinite(audio.duration) ? audio.duration : null,
+
+      // Âm lượng NGƯỜI DÙNG đặt, không phải âm lượng thật của thẻ (đã nhân cân bằng / crossfade)
+      volume: this.userVolume,
+      muted: this.userMuted
     }
     this.listeners.forEach((listener) => listener())
   }

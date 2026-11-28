@@ -22,7 +22,7 @@ function song(fields: Partial<LibraryItem>): LibraryItem {
     trackNumber: null,
     discNumber: null,
     year: null,
-    genre: null,
+    genre: null, trackGain: null, albumGain: null,
     artworkUrl: null,
     artworkSource: 'none',
     artworkStatus: 'pending',

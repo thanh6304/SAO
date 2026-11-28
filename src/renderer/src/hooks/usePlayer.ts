@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import type { PlaybackSnapshot } from '../../../shared/types'
+import type { NormalizationMode, PlaybackSnapshot } from '../../../shared/types'
+import { normalizationFactor } from '../services/gain'
 import { audioService, type AudioStatus } from '../services/audioService'
 import { listenedDelta, playCountThreshold } from '../services/listening'
 import * as Q from '../services/queue'
@@ -23,6 +24,18 @@ const SAVE_DEBOUNCE_MS = 800
 
 // Đang phát thì lưu vị trí định kỳ (phòng app bị tắt đột ngột)
 const POSITION_SAVE_INTERVAL_MS = 5000
+
+// Cài đặt phát lấy từ trang Cài đặt
+export interface PlaybackOptions {
+  normalization: NormalizationMode
+  crossfadeSeconds: number
+}
+
+// Hẹn giờ tắt: sau một khoảng thời gian, hoặc khi hết bài đang phát
+export type SleepTimer = { kind: 'time'; endsAt: number } | { kind: 'track' } | null
+
+// Nhịp kiểm tra hẹn giờ
+const SLEEP_CHECK_MS = 1000
 
 // ========================================
 // 2. TYPES
@@ -83,6 +96,10 @@ export interface Player {
 
   // Đã khôi phục xong trạng thái phát lần trước (từ lúc này phát bài mới sẽ không bị ghi đè)
   ready: boolean
+
+  sleepTimer: SleepTimer
+  // minutes = số phút; 'track' = hết bài này; null = tắt hẹn giờ
+  setSleepTimer: (value: number | 'track' | null) => void
 }
 
 // ========================================
@@ -96,8 +113,22 @@ export function usePlayer(
   notify: Notify,
 
   // Gọi một lần cho mỗi lượt nghe đủ lâu (xem services/listening.ts)
-  onPlayCounted?: (filePath: string) => void
+  onPlayCounted: (filePath: string) => void,
+  options: PlaybackOptions
 ): Player {
+
+  const { normalization, crossfadeSeconds } = options
+  const normalizationRef = useRef(normalization)
+
+  useEffect(() => {
+    normalizationRef.current = normalization
+  }, [normalization])
+
+  const [sleepTimer, setSleepTimerState] = useState<SleepTimer>(null)
+  const sleepTimerRef = useRef(sleepTimer)
+
+  // Bài kế đã nạp sẵn: tính từ state hàng đợi nào (`base`) và state sẽ thành gì sau khi chuyển
+  const preparedRef = useRef<{ base: Q.QueueState; next: Q.QueueState } | null>(null)
 
   const [queue, setQueueState] = useState<Q.QueueState>(Q.initialQueueState)
 
@@ -137,6 +168,12 @@ export function usePlayer(
 
   // Cập nhật ref ngay (không chờ render) để các lệnh gọi liên tiếp thấy state mới
   const setQueue = useCallback((next: Q.QueueState): void => {
+    // Hàng đợi đổi → bài nạp sẵn có thể không còn là bài kế tiếp; effect bên dưới sẽ nạp lại
+    if (next !== queueRef.current && preparedRef.current) {
+      preparedRef.current = null
+      audioService.cancelPrepared()
+    }
+
     queueRef.current = next
     setQueueState(next)
   }, [])
@@ -179,7 +216,7 @@ export function usePlayer(
 
     try {
       const source = await window.api.music.getAudioSource(filePath)
-      await audioService.play(source)
+      await audioService.play(source, normalizationFactor(normalizationRef.current, song))
     } catch (playError) {
       console.error('Unable to play song:', playError)
       notifyRef.current(t().toast.cannotPlay(song?.title ?? null))
@@ -308,6 +345,13 @@ export function usePlayer(
   useEffect(
     () =>
       audioService.onEnded(() => {
+        // Hẹn "hết bài này" → dừng tại đây
+        if (sleepTimerRef.current?.kind === 'track') {
+          sleepTimerRef.current = null
+          setSleepTimerState(null)
+          return
+        }
+
         const library = getLibrary()
         const next = Q.advance(queueRef.current, library.paths, library.isPlayable, true)
 
@@ -325,6 +369,131 @@ export function usePlayer(
       }),
     [getLibrary, goTo, startListening]
   )
+
+  // ----------------------------------------
+  // Chuyển bài liền mạch: nạp sẵn bài kế
+  // ----------------------------------------
+
+  useEffect(() => {
+    audioService.setCrossfade(crossfadeSeconds)
+  }, [crossfadeSeconds])
+
+  // Đổi chế độ cân bằng âm lượng → áp ngay cho bài đang phát
+  useEffect(() => {
+    const song = songsRef.current.find((item) => item.filePath === queueRef.current.current)
+
+    audioService.setGain(normalizationFactor(normalization, song))
+  }, [normalization])
+
+  const loaded = status === 'playing' || status === 'loading' || status === 'paused'
+
+  // Bài kế đã nạp theo chế độ cân bằng nào — đổi chế độ thì nạp lại
+  const preparedModeRef = useRef(normalization)
+
+  useEffect(() => {
+    const cancel = (): void => {
+      preparedRef.current = null
+      audioService.cancelPrepared()
+    }
+
+    // Đang dừng / hẹn tắt sau bài này → không nạp gì
+    if (!loaded || !queue.current || sleepTimer?.kind === 'track') {
+      cancel()
+      return
+    }
+
+    const prepared = preparedRef.current
+
+    // Đã nạp đúng cho hàng đợi này rồi (thư viện đổi vì lý do khác, vd. có ảnh bìa mới)
+    if (
+      prepared?.base === queue &&
+      preparedModeRef.current === normalization &&
+      prepared.next.current &&
+      isPlayable(prepared.next.current)
+    ) {
+      return
+    }
+
+    const next = Q.advance(queue, libraryPaths, isPlayable, true)
+
+    if (!next?.current) {
+      cancel()
+      return
+    }
+
+    const filePath = next.current
+    let stale = false
+
+    window.api.music
+      .getAudioSource(filePath)
+      .then((source) => {
+        if (stale) return
+
+        preparedRef.current = { base: queue, next }
+        preparedModeRef.current = normalization
+        audioService.prepare(source, normalizationFactor(normalization, songsByPath.get(filePath)))
+      })
+      .catch((prepareError) => {
+        // Không sao: hết bài sẽ đi đường thường và báo lỗi ở đó
+        console.warn('Cannot preload next song:', prepareError)
+      })
+
+    return () => {
+      stale = true
+    }
+  }, [loaded, queue, libraryPaths, isPlayable, songsByPath, sleepTimer, normalization])
+
+  // audioService đã chuyển sang bài nạp sẵn → cập nhật hàng đợi theo
+  useEffect(
+    () =>
+      audioService.onAdvance(() => {
+        const prepared = preparedRef.current
+
+        if (!prepared) return
+
+        preparedRef.current = null
+        startListening(prepared.next.current)
+
+        // Bản SAO: repeat one trả lại đúng state cũ, phải đổi tham chiếu để nạp sẵn lần nữa
+        setQueue({ ...prepared.next })
+      }),
+    [setQueue, startListening]
+  )
+
+  // ----------------------------------------
+  // Hẹn giờ tắt
+  // ----------------------------------------
+
+  const setSleepTimer = useCallback((value: number | 'track' | null): void => {
+    const next: SleepTimer =
+      value === null ? null
+        : value === 'track' ? { kind: 'track' }
+          : { kind: 'time', endsAt: Date.now() + value * 60_000 }
+
+    sleepTimerRef.current = next
+    setSleepTimerState(next)
+
+    // Huỷ bài nạp sẵn NGAY: bài đang phát có thể sắp hết
+    if (next?.kind === 'track') {
+      preparedRef.current = null
+      audioService.cancelPrepared()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (sleepTimer?.kind !== 'time') return
+
+    // So với đồng hồ thật: máy ngủ / timer bị làm chậm vẫn tắt đúng
+    const timer = window.setInterval(() => {
+      if (Date.now() < sleepTimer.endsAt) return
+
+      audioService.pause()
+      sleepTimerRef.current = null
+      setSleepTimerState(null)
+    }, SLEEP_CHECK_MS)
+
+    return () => window.clearInterval(timer)
+  }, [sleepTimer])
 
   // Đếm lượt nghe: cộng dồn thời gian phát thật, bỏ qua đoạn tua
   useEffect(
@@ -525,7 +694,11 @@ export function usePlayer(
         // Nạp lại bài cũ ở đúng vị trí, KHÔNG tự phát
         try {
           const source = await window.api.music.getAudioSource(currentSong.filePath)
-          audioService.load(source, snapshot.position)
+          audioService.load(
+            source,
+            snapshot.position,
+            normalizationFactor(normalizationRef.current, currentSong)
+          )
 
           // Nghe tiếp bài khôi phục cũng là một lượt nghe, tính từ vị trí đã lưu
           listenRef.current = {
@@ -675,6 +848,8 @@ export function usePlayer(
     playFromUpcoming,
     forgetSongs,
     remapSongs,
-    ready
+    ready,
+    sleepTimer,
+    setSleepTimer
   }
 }

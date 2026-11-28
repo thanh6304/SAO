@@ -1,4 +1,5 @@
 import PageHeader from '../components/PageHeader'
+import PlaybackSection from '../components/PlaybackSection'
 import WatchedFoldersSection from '../components/WatchedFoldersSection'
 import type { Settings } from '../hooks/useSettings'
 import { SHORTCUTS } from '../hooks/useKeyboardShortcuts'
@@ -84,6 +85,8 @@ function SettingsView({ settings, songCount, onAddFolder, onRescan, notify }: Se
 
           <p className="settings__hint">{t.settings.customArtworkHint}</p>
         </section>
+
+        <PlaybackSection settings={settings} />
 
         <WatchedFoldersSection
           songCount={songCount}

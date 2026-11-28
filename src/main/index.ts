@@ -131,6 +131,7 @@ import {
 const supportedAudioExtensions = SUPPORTED_AUDIO_EXTENSIONS
 const authorizedAudioFiles = new Set<string>()
 const audioSources = new Map<string, string>()
+const MAX_AUDIO_TOKENS = 3
 const audioContentTypes: Record<string, string> = {
   '.mp3': 'audio/mpeg',
   '.wav': 'audio/wav',
@@ -1198,10 +1199,13 @@ app.whenReady().then(async () => {
     const authorizedPath = await getAuthorizedAudioPath(filePath)
     const token = randomUUID()
 
-    // App chỉ có một thẻ <audio>: cấp token mới thì token cũ hết hiệu lực
-    // (trước đây Map này chỉ phình lên mãi)
-    audioSources.clear()
     audioSources.set(token, authorizedPath)
+
+    // Cùng lúc cần tối đa 3 nguồn: bài đang phát, bài đang fade ra, bài nạp sẵn.
+    // Token cũ hơn hết hiệu lực (Map giữ thứ tự thêm vào) — không để Map phình mãi.
+    for (const old of [...audioSources.keys()].slice(0, -MAX_AUDIO_TOKENS)) {
+      audioSources.delete(old)
+    }
 
     return `sao-audio://${token}`
   })

@@ -105,7 +105,8 @@ src/
         │                            # AlbumCard, ArtistCard, DropOverlay, PlayerBar,
         │                            # ArtworkPicker, ArtworkThumb, ToastStack, icons,
         │                            # QueuePanel, ContextMenu
-        ├── services/audioService.ts # bọc <audio>, tách khỏi React
+        ├── services/audioService.ts # HAI thẻ <audio> (đang phát + nạp sẵn), gapless / crossfade
+        ├── services/gain.ts         # cân bằng ReplayGain + đường cong crossfade — HÀM THUẦN
         ├── services/libraryChanges.ts # áp thay đổi main đẩy sang vào danh sách bài — HÀM THUẦN
         ├── services/i18n.ts         # ngôn ngữ hiện hành: t() cho hook / tiện ích, setLanguage
         ├── services/queue.ts        # logic hàng đợi / shuffle / repeat — HÀM THUẦN, có test
@@ -126,6 +127,17 @@ src/
   và phát hiện file bị sửa. Không thêm realpath / stat lặp lại cho từng file.
 - Đo lại sau khi sửa phần liên quan: `npx electron-vite build && node tests/perf/big-library.cjs 5000 500`
   (mốc hiện tại: thấy danh sách ~0,8 s, gõ tìm kiếm < 10 ms, cuộn ~60 fps, heap giao diện ~16 MB).
+
+**Quy tắc phát nhạc (Phase 11):**
+- `audioService` có hai "deck". Player gọi `prepare()` bài kế; hết bài (hoặc còn đúng số giây crossfade) deck
+  kia phát ngay rồi báo `onAdvance`. Không nạp được → đi đường cũ `onEnded`.
+- KHÔNG so `audio.src === url`: Chromium đổi `sao-audio://<token>` thành `.../<token>/` → luôn khác. Đã làm
+  gapless hỏng lặng lẽ (chỉ e2e bắt được). Dùng `deck.source`.
+- Main giữ **3 token** phát gần nhất (đang phát, đang fade ra, nạp sẵn). Giảm xuống là đứt tiếng.
+- Âm lượng thật của thẻ = âm lượng người dùng × cân bằng × fade. State / UI chỉ hiện âm lượng người dùng.
+- Cân bằng dùng `element.volume` (nền -6 dB), KHÔNG dùng Web Audio: nguồn `sao-audio://` khác origin, cấu hình
+  CORS sai thì ra im lặng.
+- Mọi thay đổi hàng đợi đi qua `setQueue` (nó huỷ bài nạp sẵn).
 
 **Quy tắc renderer:**
 - Component không gọi `window.api` trực tiếp — đi qua hook (`useLibrary`, `usePlayer`).
@@ -271,7 +283,7 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
 
 ---
 
-## 6. Trạng thái hiện tại (cập nhật 2026-11-29, sau Phase 10)
+## 6. Trạng thái hiện tại (cập nhật 2026-11-29, sau Phase 11)
 
 ### Đã xong và chạy được
 
@@ -319,6 +331,10 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
   kích thước + thời điểm sửa (giữ playlist, lượt nghe, ảnh bìa); file biến mất chỉ ĐÁNH DẤU mất, không xoá
   (có thể ổ đĩa chưa cắm); bài người dùng đã xoá không tự quay lại. "Locate file…" cho bài mất — các bài dời
   cùng thư mục được tìm lại luôn.
+- **Âm thanh** (Phase 11): chuyển bài gần như liền mạch (đo bằng sự kiện trình duyệt: `1 ms giữa `ended` và
+  `playing`; CHƯA đo âm thanh thực ra loa, và MP3 vẫn còn khoảng đệm của bộ mã hoá). Cân bằng ReplayGain
+  (tắt / theo bài / theo album), crossfade 0–12 giây, hẹn giờ tắt (15–60 phút hoặc hết bài này).
+  Bài import trước Phase 11 được đọc lại tag một lần ở lần mở đầu tiên.
 - Lưu ý khi dev: bản dev và bản cài đặt dùng chung userData → **chung khoá một-bản-app**. Đang mở bản cài
   đặt thì `npm run dev` sẽ thoát ngay.
 - IPC: `library:get | import | import-folder | import-dropped | refresh | remove | set-artwork |
@@ -404,7 +420,7 @@ lần và mọi test lỗi "Cannot read properties of undefined (reading 'config
   tính theo thời gian BÀI nên 30 giây bài ≈ 8 giây thật.
 - File mẫu cắt ngắn giữ header thời lượng của file gốc (292 giây cho ~25 giây âm thanh): tua quá
   phần dữ liệu thật → lỗi code=2. Đó là lỗi của dữ liệu mẫu, không phải của app (đã kiểm chứng).
-- Hiện có: 143 unit test (`npm test`), 149 kiểm tra e2e trong 7 kịch bản (`npm run test:e2e`).
+- Hiện có: 149 unit test (`npm test`), 172 kiểm tra e2e trong 8 kịch bản (`npm run test:e2e`).
 - E2E chạy cửa sổ THẬT: đã gặp vài lần menu tự đóng / kịch bản lỗi ngẫu nhiên, chạy lại thì qua. Chưa tái hiện
   được khi gắn đầu dò; nghi do chuột / bàn phím đang dùng trên máy lọt vào cửa sổ test → nên để máy yên khi chạy.
 - `options.startupFiles` (harness) giả lập double-click lúc app chưa mở; `t.openWithSecondInstance` chạy tiến
@@ -565,16 +581,18 @@ Thiếu tính năng này thì mọi thao tác trên thư viện lớn phải l�
 - [x] Theo dõi thư mục nhạc: bài mới tự vào thư viện, đổi tên / dời tự cập nhật, file mất được đánh dấu
       (+ mục "Thư mục nhạc theo dõi" trong trang Cài đặt)
 - [x] Tìm lại file bị mất (chỉ đường dẫn mới, giữ playlist / lượt nghe / ảnh bìa)
-- [ ] **Kiểm tra tay**: cài installer MỚI rồi double-click / "Open with" file nhạc trong Explorer; gỡ cài đặt
+- [x] **Kiểm tra tay** (người dùng xác nhận đạt 2026-11-29): cài installer MỚI rồi double-click / "Open with" file nhạc trong Explorer; gỡ cài đặt
       xem liên kết file được trả lại. (Tài liệu electron-builder ghi liên kết file cần `perMachine`; template
       NSIS cho thấy cài theo người dùng vẫn đăng ký được — CHƯA kiểm chứng.) Thêm: theo dõi thư mục trên ổ
       USB rồi rút ra / cắm lại
 
-### Phase 11 — Âm thanh: gapless + cân bằng âm lượng
+### Phase 11 — Âm thanh: gapless + cân bằng âm lượng ✅
 
-- [ ] Phát liền mạch giữa các bài (gapless)
-- [ ] Cân bằng âm lượng theo tag ReplayGain (bật / tắt trong Cài đặt)
-- [ ] Crossfade tuỳ chọn, hẹn giờ tắt
+- [x] Phát liền mạch giữa các bài (gần như liền mạch — hai thẻ `<audio>`, không chính xác tới từng mẫu)
+- [x] Cân bằng âm lượng theo tag ReplayGain (trong Cài đặt)
+- [x] Crossfade tuỳ chọn, hẹn giờ tắt
+- [ ] **Kiểm tra tay** bằng TAI: album nối liền (live / concept album) với file MP3 và FLAC thật; crossfade nghe
+      mượt; bật cân bằng với thư viện có tag ReplayGain; hẹn giờ tắt khi cửa sổ thu nhỏ lâu
 
 ### Phase 12 — Lời bài hát + màn hình đang phát
 

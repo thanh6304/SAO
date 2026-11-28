@@ -5,6 +5,7 @@ import { audioService } from '../services/audioService'
 import { formatDuration } from '../utils/format'
 import { displayArtist } from '../utils/library'
 import ArtworkThumb from './ArtworkThumb'
+import SleepTimerButton from './SleepTimerButton'
 import {
   HeartFilledIcon,
   HeartIcon,
@@ -217,6 +218,8 @@ function PlayerBar({ player, queueOpen, isLiked, onToggleLike, onToggleQueue }: 
         >
           <QueueIcon size={18} />
         </button>
+
+        <SleepTimerButton timer={player.sleepTimer} onSelect={player.setSleepTimer} />
 
         <VolumeControl />
       </div>
