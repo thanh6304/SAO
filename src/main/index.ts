@@ -8,7 +8,7 @@ import {
   protocol
 } from 'electron'
 
-import { extname, join, resolve } from 'path'
+import { basename, extname, join, resolve } from 'path'
 import { promises as fs } from 'fs'
 import { randomUUID } from 'crypto'
 
@@ -22,6 +22,7 @@ import icon from '../../resources/icon.png?asset'
 
 // Services
 import { getSongMetadata, type SongMetadata } from './services/metadataService'
+import type { ImportResult } from '../shared/types'
 
 import { lookupArtwork } from './services/artworkLookupService'
 
@@ -137,8 +138,11 @@ function assertLibraryPath(filePath: unknown): string {
 function createWindow(): void {
 
   const mainWindow = new BrowserWindow({
-    width: 900,
-    height: 670,
+    width: 1180,
+    height: 760,
+    minWidth: 760,
+    minHeight: 520,
+    backgroundColor: '#07111f',
     show: false,
     autoHideMenuBar: true,
 
@@ -314,35 +318,52 @@ app.whenReady().then(async () => {
       ]
     })
 
+    const importResult: ImportResult = {
+      added: [],
+      skipped: 0,
+      failed: []
+    }
+
     if (result.canceled) {
-      return []
+      return importResult
     }
 
     // 1. Cấp quyền cho file người dùng vừa chọn
-    const authorizedPaths = (
-      await Promise.all(result.filePaths.map(authorizeAudioFile))
-    ).filter((filePath): filePath is string => filePath !== null)
+    const newPaths: string[] = []
+
+    for (const selectedPath of result.filePaths) {
+      const authorizedPath = await authorizeAudioFile(selectedPath)
+
+      if (!authorizedPath) {
+        importResult.failed.push(basename(selectedPath))
+      } else if (hasSong(authorizedPath)) {
+        importResult.skipped++
+      } else if (!newPaths.includes(authorizedPath)) {
+        newPaths.push(authorizedPath)
+      }
+    }
 
     // 2. Đọc metadata — một file hỏng không làm hỏng cả lượt import
     const metadataResults = await Promise.allSettled(
-      authorizedPaths
-        .filter((filePath) => !hasSong(filePath))
-        .map((filePath) => getSongMetadata(filePath))
+      newPaths.map((filePath) => getSongMetadata(filePath))
     )
 
-    const metadataList = metadataResults.flatMap((item): SongMetadata[] => {
+    const metadataList = metadataResults.flatMap((item, index): SongMetadata[] => {
       if (item.status === 'fulfilled') {
         return [item.value]
       }
 
-      console.error('Cannot read metadata:', item.reason)
+      console.error('Cannot read metadata:', newPaths[index], item.reason)
+      importResult.failed.push(basename(newPaths[index]))
       return []
     })
 
     // 3. Lưu vào thư viện
     const added = await addSongs(metadataList)
 
-    return await toLibrarySongs(added, () => true)
+    importResult.added = await toLibrarySongs(added, () => true)
+
+    return importResult
   })
 
   // Xoá bài khỏi thư viện — file nhạc trên ổ đĩa KHÔNG bị xoá

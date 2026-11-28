@@ -1,0 +1,245 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+
+import type { ArtworkOption, LibrarySong } from '../../../shared/types'
+import type { LibraryItem, Notify } from '../types'
+
+// ========================================
+// 1. HELPERS
+// ========================================
+
+function toLibraryItem(song: LibrarySong): LibraryItem {
+  return {
+    ...song,
+    artworkLookup: song.artworkStatus,
+    artworkOptions: []
+  }
+}
+
+// Bài cần tự tìm ảnh online: chưa có ảnh, chưa từng bị đánh dấu not-found, file còn tồn tại
+function needsArtworkLookup(song: LibraryItem): boolean {
+  return song.available && song.artworkLookup === 'pending'
+}
+
+// Liệt kê tên file cho thông báo, tối đa vài file
+function formatFileList(fileNames: string[]): string {
+  const shown = fileNames.slice(0, 3).join(', ')
+  const rest = fileNames.length - 3
+
+  return rest > 0 ? `${shown} and ${rest} more` : shown
+}
+
+// ========================================
+// 2. HOOK
+// ========================================
+
+export interface Library {
+  songs: LibraryItem[]
+  loaded: boolean
+  importing: boolean
+
+  importMusic: () => Promise<void>
+  removeSong: (filePath: string) => Promise<boolean>
+
+  findArtwork: (filePath: string) => Promise<void>
+  selectArtwork: (filePath: string, option: ArtworkOption) => void
+  rejectArtwork: (filePath: string) => void
+}
+
+export function useLibrary(notify: Notify): Library {
+  const [songs, setSongs] = useState<LibraryItem[]>([])
+  const [loaded, setLoaded] = useState(false)
+  const [importing, setImporting] = useState(false)
+
+  // Giữ notify mới nhất mà không làm thay đổi tham chiếu các callback bên dưới
+  const notifyRef = useRef(notify)
+
+  useEffect(() => {
+    notifyRef.current = notify
+  }, [notify])
+
+  const updateSong = useCallback(
+    (filePath: string, changes: Partial<LibraryItem>): void => {
+      setSongs((currentSongs) =>
+        currentSongs.map((song) =>
+          song.filePath === filePath ? { ...song, ...changes } : song
+        )
+      )
+    },
+    []
+  )
+
+  // ========================================
+  // 3. ARTWORK LOOKUP
+  // ========================================
+
+  // Hỏi main process tìm ảnh bìa online cho một bài
+  const findArtwork = useCallback(
+    async (filePath: string): Promise<void> => {
+      updateSong(filePath, { artworkLookup: 'searching' })
+
+      try {
+        const result = await window.api.music.matchArtwork(filePath)
+
+        // Chắc chắn → dùng luôn (main đã lưu vào thư viện)
+        if (result.status === 'matched') {
+          updateSong(filePath, {
+            artworkDataUrl: result.option.artworkDataUrl,
+            artworkSource: 'online',
+            artworkLookup: 'done',
+            artworkOptions: []
+          })
+          return
+        }
+
+        // Không chắc → chờ người dùng chọn
+        if (result.status === 'multiple') {
+          updateSong(filePath, {
+            artworkLookup: 'needs-choice',
+            artworkOptions: result.options
+          })
+          return
+        }
+
+        updateSong(filePath, { artworkLookup: 'not-found' })
+      } catch (error) {
+        // Không báo toast: mất mạng thì mọi bài đều lỗi, sẽ thành một tràng thông báo.
+        // Dòng trạng thái "Retry" trên từng bài là đủ.
+        console.error('Artwork lookup failed:', error)
+        updateSong(filePath, { artworkLookup: 'failed' })
+      }
+    },
+    [updateSong]
+  )
+
+  const selectArtwork = useCallback(
+    (filePath: string, option: ArtworkOption): void => {
+      updateSong(filePath, {
+        artworkDataUrl: option.artworkDataUrl,
+        artworkSource: 'online',
+        artworkLookup: 'done',
+        artworkOptions: []
+      })
+
+      // Lưu lựa chọn vào thư viện
+      window.api.library.setArtwork(filePath, option.artworkDataUrl).catch((error) => {
+        console.error('Cannot save artwork:', error)
+        notifyRef.current('The selected artwork could not be saved.')
+      })
+    },
+    [updateSong]
+  )
+
+  const rejectArtwork = useCallback(
+    (filePath: string): void => {
+      updateSong(filePath, {
+        artworkLookup: 'not-found',
+        artworkOptions: []
+      })
+
+      // Ghi nhớ để lần mở app sau không tự tìm lại
+      window.api.library.rejectArtwork(filePath).catch((error) => {
+        console.error('Cannot save artwork decision:', error)
+      })
+    },
+    [updateSong]
+  )
+
+  // ========================================
+  // 4. LOAD
+  // ========================================
+
+  // Đọc thư viện đã lưu khi mở app
+  useEffect(() => {
+    // StrictMode chạy effect 2 lần ở dev — bỏ kết quả của lần đã bị huỷ
+    let cancelled = false
+
+    window.api.library
+      .get()
+      .then((librarySongs) => {
+        if (cancelled) return
+
+        const items = librarySongs.map(toLibraryItem)
+
+        setSongs(items)
+        setLoaded(true)
+
+        // Tiếp tục tìm ảnh cho bài còn dang dở từ lần trước
+        items.filter(needsArtworkLookup).forEach((song) => void findArtwork(song.filePath))
+      })
+      .catch((error) => {
+        console.error('Cannot load library:', error)
+
+        if (cancelled) return
+
+        setLoaded(true)
+        notifyRef.current('Your music library could not be loaded.')
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [findArtwork])
+
+  // ========================================
+  // 5. IMPORT & REMOVE
+  // ========================================
+
+  const importMusic = useCallback(async (): Promise<void> => {
+    try {
+      setImporting(true)
+
+      // Main mở dialog, đọc metadata và lưu vào thư viện
+      const result = await window.api.library.import()
+      const added = result.added.map(toLibraryItem)
+
+      // Hiện bài ngay, không chờ ảnh online
+      setSongs((currentSongs) => [...currentSongs, ...added])
+
+      // Tìm ảnh online ở nền cho bài thiếu ảnh
+      added.filter(needsArtworkLookup).forEach((song) => void findArtwork(song.filePath))
+
+      if (result.failed.length > 0) {
+        notifyRef.current(
+          `${result.failed.length} file(s) could not be read: ${formatFileList(result.failed)}`
+        )
+      }
+
+      if (result.skipped > 0 && added.length === 0 && result.failed.length === 0) {
+        notifyRef.current('Those songs are already in your library.', 'info')
+      }
+    } catch (error) {
+      console.error('Import music failed:', error)
+      notifyRef.current('Import failed. Please try again.')
+    } finally {
+      setImporting(false)
+    }
+  }, [findArtwork])
+
+  // Xoá bài khỏi thư viện (không xoá file trên ổ đĩa)
+  const removeSong = useCallback(async (filePath: string): Promise<boolean> => {
+    try {
+      const removed = new Set(await window.api.library.remove([filePath]))
+
+      setSongs((currentSongs) =>
+        currentSongs.filter((song) => !removed.has(song.filePath))
+      )
+
+      return removed.has(filePath)
+    } catch (error) {
+      console.error('Cannot remove song:', error)
+      notifyRef.current('The song could not be removed.')
+      return false
+    }
+  }, [])
+
+  return {
+    songs,
+    loaded,
+    importing,
+    importMusic,
+    removeSong,
+    findArtwork,
+    selectArtwork,
+    rejectArtwork
+  }
+}

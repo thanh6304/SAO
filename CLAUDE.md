@@ -67,11 +67,28 @@ src/
 └── renderer/
     ├── index.html               # chứa thẻ meta CSP — sửa cẩn thận, xem mục 4
     └── src/
-        ├── App.tsx
-        ├── components/ArtworkPicker.tsx  # modal chọn ảnh bìa khi có nhiều kết quả
-        ├── services/audioService.ts      # bọc <audio>, tách khỏi React
+        ├── App.tsx                  # CHỈ ghép layout + nối hook với component
+        ├── types.ts                 # type riêng renderer (LibraryItem, Notify...)
+        ├── hooks/
+        │   ├── useLibrary.ts        # thư viện: load, import, remove, tìm / chọn ảnh bìa
+        │   ├── usePlayer.ts         # phát nhạc: bài hiện tại, play/pause, prev/next, auto-next
+        │   ├── useAudioValue.ts     # đọc 1 giá trị từ audioService (useSyncExternalStore)
+        │   └── useToasts.ts
+        ├── components/              # Sidebar, LibraryToolbar, SongList, SongRow, PlayerBar,
+        │                            # ArtworkPicker, ArtworkThumb, ToastStack, icons
+        ├── services/audioService.ts # bọc <audio>, tách khỏi React
         ├── utils/format.ts
-        └── assets/
+        └── assets/main.css          # theme SAO — mọi màu là CSS variable trong :root
+
+**Quy tắc renderer:**
+- Component không gọi `window.api` trực tiếp — đi qua hook (`useLibrary`, `usePlayer`).
+- Đọc trạng thái audio bằng `useAudioValue(selector)`, selector trả giá trị **nguyên thuỷ**.
+  **Chỉ `PlaybackProgress` được đọc `currentTime`** — nó đổi ~4 lần/giây; đọc ở chỗ khác
+  sẽ kéo cả danh sách bài re-render theo (đã đo: hiện SongList render 0 lần khi đang phát).
+- Callback truyền xuống `SongRow` (memo) phải ổn định (`useCallback`).
+- Style viết trong `main.css` bằng class + CSS variable, không inline style
+  (ngoại lệ: giá trị động như `--fill` của slider, kích thước ảnh).
+- Lỗi người dùng cần biết → `notify()` (toast), không chỉ `console.error`.
 ```
 
 Type dùng ở nhiều process (vd. `SongMetadata`, `ArtworkLookupResult`) **phải** nằm ở
@@ -155,7 +172,7 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
 
 ---
 
-## 6. Trạng thái hiện tại (cập nhật 2026-11-28, sau Phase 1)
+## 6. Trạng thái hiện tại (cập nhật 2026-11-28, sau Phase 3)
 
 ### Đã xong và chạy được
 
@@ -187,14 +204,19 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
 2. Toàn bộ ảnh bìa được gửi sang renderer dạng base64 lúc mở app. Ổn với vài trăm bài; với
    thư viện hàng nghìn bài nên chuyển sang custom protocol `sao-artwork://<hash>`
    (thêm vào `img-src` của CSP — đây là scheme nội bộ, không phải nới cho https).
-3. `App.tsx` ~600 dòng, 100% inline style, chưa tách component.
-4. Chưa có test tự động.
-5. ```420 warning Prettier~~ — đã giải quyết: Prettier bỏ khỏi code TS/TSX, thay bằng
+3. ~~`App.tsx` 600 dòng inline style~~ — đã tách ở Phase 3.
+4. Bài đã import trước Phase 3 vẫn giữ title có đuôi file (vd. `Lilac.mp3`) khi file không có
+   tag title. Bài import mới thì đã bỏ đuôi. Sẽ hết khi có "làm mới metadata" (Phase 5).
+5. (Phần ảnh bìa — đang tạm dừng) Picker có thể hiện "Possible match · 100%" cạnh
+   "High match · 94%": `score` là % trên các trường _so được_, còn `high` cần ≥ 2 trường khớp.
+   Bài không có artist/album chỉ khớp title vẫn ra 100%. Gây khó hiểu cho người dùng.
+6. Chưa có test tự động.
+7. ```420 warning Prettier~~ — đã giải quyết: Prettier bỏ khỏi code TS/TSX, thay bằng
    rule ESLint Stylistic khớp house style. Lint hiện 0 warning.
    ```
-6. Bài không có tag artist gần như luôn ra `multiple` — đúng theo thiết kế (không đủ thông
+8. Bài không có tag artist gần như luôn ra `multiple` — đúng theo thiết kế (không đủ thông
    tin để tự quyết), nhưng với thư viện tag kém thì người dùng phải chọn tay nhiều.
-7. Cùng một tên bài import nhiều file sẽ gọi MusicBrainz nhiều lần — chưa cache theo query.
+9. Cùng một tên bài import nhiều file sẽ gọi MusicBrainz nhiều lần — chưa cache theo query.
 
 ### Kiến thức về MusicBrainz / Cover Art Archive (đã kiểm chứng, đừng học lại)
 
@@ -246,20 +268,22 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
 - [x] Lưu kết quả tìm ảnh online / lựa chọn của người dùng
 - [x] **Kiểm tra tay trên UI**: import → đóng app → mở lại; đổi tên 1 file rồi mở lại — người dùng xác nhận đạt 2026-11-28
 
-### Phase 3 — Refactor UI + layout mới
+### Phase 3 — Refactor UI + layout mới ✅
 
 Nền móng cho mọi phase sau: các view Album / Artist / Playlist cần có chỗ đặt.
 
-- [ ] Layout 3 vùng: sidebar điều hướng · nội dung chính · now-playing bar cố định dưới cùng
-- [ ] Tách `App.tsx` thành component: `Sidebar`, `SongList`, `SongRow`, `PlayerBar`,
+- [x] Layout 3 vùng: sidebar điều hướng · nội dung chính · now-playing bar cố định dưới cùng
+- [x] Tách `App.tsx` thành component: `Sidebar`, `SongList`, `SongRow`, `PlayerBar`,
       `LibraryToolbar`, `ArtworkPicker`
-- [ ] Tách state ra hook: `useLibrary` (thư viện + tìm ảnh), `usePlayer` (phát nhạc)
-- [ ] Inline style → CSS theo theme SAO, dùng CSS variables cho bảng màu
-- [ ] Fix re-render: `timeupdate` bắn state ~4 lần/giây làm re-render cả danh sách —
+- [x] Tách state ra hook: `useLibrary` (thư viện + tìm ảnh), `usePlayer` (phát nhạc)
+- [x] Inline style → CSS theo theme SAO, dùng CSS variables cho bảng màu
+- [x] Fix re-render: `timeupdate` bắn state ~4 lần/giây làm re-render cả danh sách —
       chỉ `PlayerBar` được subscribe thời gian phát
-- [ ] Danh sách bài dạng bảng gọn (ảnh nhỏ · title · artist · album · thời lượng)
+- [x] Danh sách bài dạng bảng gọn (ảnh nhỏ · title · artist · album · thời lượng)
       thay cho card lớn
-- [ ] Hiện lỗi cho người dùng (toast) thay vì chỉ `console.error`
+- [x] Hiện lỗi cho người dùng (toast) thay vì chỉ `console.error`
+- [ ] **Kiểm tra tay trên UI** — đã kiểm tra tự động bằng ảnh chụp (thư viện, đang phát,
+      cửa sổ hẹp, picker) + đo re-render; chưa có người dùng thử
 
 ### Phase 4 — Phát nhạc đầy đủ
 

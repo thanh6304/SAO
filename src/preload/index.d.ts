@@ -1,4 +1,4 @@
-import type { ArtworkLookupResult, LibrarySong } from '../shared/types'
+import type { ArtworkLookupResult, ImportResult, LibrarySong } from '../shared/types'
 
 interface SAOApi {
   system: {
@@ -7,7 +7,7 @@ interface SAOApi {
 
   library: {
     get: () => Promise<LibrarySong[]>
-    import: () => Promise<LibrarySong[]>
+    import: () => Promise<ImportResult>
     remove: (filePaths: string[]) => Promise<string[]>
     setArtwork: (filePath: string, artworkDataUrl: string) => Promise<void>
     rejectArtwork: (filePath: string) => Promise<void>

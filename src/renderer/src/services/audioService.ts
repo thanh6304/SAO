@@ -9,15 +9,17 @@ export interface AudioState {
   muted: boolean
 }
 
-type AudioStateListener = (state: AudioState) => void
-
 /**
  * Keeps browser audio APIs out of React components. The renderer only receives
  * an internal Electron URL, never a local file-system path.
+ *
+ * React reads state through `useAudioValue` (useSyncExternalStore), so each component
+ * re-renders only when the value it selects changes — `currentTime` ticks ~4×/s and
+ * must not re-render the whole song list.
  */
 class AudioService {
   private readonly audio = new Audio()
-  private readonly listeners = new Set<AudioStateListener>()
+  private readonly listeners = new Set<() => void>()
   private readonly endedListeners = new Set<() => void>()
   private state: AudioState = {
     status: 'idle',
@@ -50,11 +52,18 @@ class AudioService {
     })
   }
 
-  subscribe(listener: AudioStateListener): () => void {
-    this.listeners.add(listener)
-    listener(this.state)
+  // Arrow properties: useSyncExternalStore needs stable function references
 
-    return () => this.listeners.delete(listener)
+  /** Current state. A new object is created on every change (never mutated). */
+  readonly getSnapshot = (): AudioState => this.state
+
+  /** Notifies on every state change. Returns an unsubscribe function. */
+  readonly onChange = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+
+    return () => {
+      this.listeners.delete(listener)
+    }
   }
 
   /**
@@ -146,7 +155,7 @@ class AudioService {
       volume: this.audio.volume,
       muted: this.audio.muted
     }
-    this.listeners.forEach((listener) => listener(this.state))
+    this.listeners.forEach((listener) => listener())
   }
 
   private getErrorMessage(errorCode: number | undefined): string {

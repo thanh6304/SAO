@@ -1,6 +1,6 @@
 
 import { parseFile } from 'music-metadata/node'
-import { basename } from 'node:path'
+import { basename, extname } from 'node:path'
 
 // 1. Cấu trúc thông tin bài hát nằm ở shared/types
 import type { SongMetadata } from '../../shared/types'
@@ -38,7 +38,8 @@ export async function getSongMetadata(
     filePath: filePath,
     fileName: basename(filePath),
 
-    title: metadata.common.title || basename(filePath),
+    // Không có tag title → dùng tên file, bỏ đuôi (.mp3, .flac...)
+    title: metadata.common.title?.trim() || basename(filePath, extname(filePath)),
     artist: metadata.common.artist || 'Unknown',
     album: metadata.common.album || 'Unknown',
 

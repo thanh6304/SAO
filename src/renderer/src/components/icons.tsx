@@ -1,0 +1,84 @@
+// ========================================
+// ICONS
+// SVG inline: app chạy offline, không tải icon font từ CDN.
+// Mọi icon dùng currentColor nên đổi màu theo CSS `color`.
+// ========================================
+
+interface IconProps {
+  size?: number
+  className?: string
+}
+
+function Svg({
+  size = 20,
+  className,
+  children
+}: IconProps & { children: React.ReactNode }): React.JSX.Element {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      focusable="false"
+      className={className}
+    >
+      {children}
+    </svg>
+  )
+}
+
+export function PlayIcon(props: IconProps): React.JSX.Element {
+  return <Svg {...props}><path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11.05-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14Z" /></Svg>
+}
+
+export function PauseIcon(props: IconProps): React.JSX.Element {
+  return <Svg {...props}><path d="M7 4h3.5v16H7zM13.5 4H17v16h-3.5z" /></Svg>
+}
+
+export function PreviousIcon(props: IconProps): React.JSX.Element {
+  return <Svg {...props}><path d="M6 5h2.5v14H6zM20 5.6v12.8a.8.8 0 0 1-1.24.67L9.9 12.67a.8.8 0 0 1 0-1.34l8.86-6.4A.8.8 0 0 1 20 5.6Z" /></Svg>
+}
+
+export function NextIcon(props: IconProps): React.JSX.Element {
+  return <Svg {...props}><path d="M15.5 5H18v14h-2.5zM4 5.6v12.8a.8.8 0 0 0 1.24.67l8.86-6.4a.8.8 0 0 0 0-1.34l-8.86-6.4A.8.8 0 0 0 4 5.6Z" /></Svg>
+}
+
+export function VolumeIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Svg {...props}>
+      <path d="M4 9h3.5L12 5v14l-4.5-4H4z" />
+      <path d="M15.5 8.5a5 5 0 0 1 0 7l-1.06-1.06a3.5 3.5 0 0 0 0-4.88zM17.97 6.03a8.5 8.5 0 0 1 0 11.94l-1.06-1.06a7 7 0 0 0 0-9.82z" />
+    </Svg>
+  )
+}
+
+export function MutedIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Svg {...props}>
+      <path d="M4 9h3.5L12 5v14l-4.5-4H4z" />
+      <path d="m15.2 9.26 1.06-1.06L18 9.94l1.74-1.74 1.06 1.06L19.06 11l1.74 1.74-1.06 1.06L18 12.06l-1.74 1.74-1.06-1.06L16.94 11z" />
+    </Svg>
+  )
+}
+
+export function PlusIcon(props: IconProps): React.JSX.Element {
+  return <Svg {...props}><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" /></Svg>
+}
+
+export function CloseIcon(props: IconProps): React.JSX.Element {
+  return <Svg {...props}><path d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z" /></Svg>
+}
+
+export function MusicNoteIcon(props: IconProps): React.JSX.Element {
+  return <Svg {...props}><path d="M19 3v12.5a3.5 3.5 0 1 1-2-3.16V7.3l-8 1.6v8.6a3.5 3.5 0 1 1-2-3.16V5.4z" /></Svg>
+}
+
+export function SongsIcon(props: IconProps): React.JSX.Element {
+  return <Svg {...props}><path d="M4 6h11v2H4zM4 11h11v2H4zM4 16h7v2H4zM17 6h3v2h-1v8.5a2.5 2.5 0 1 1-2-2.45z" /></Svg>
+}
+
+export function WarningIcon(props: IconProps): React.JSX.Element {
+  return <Svg {...props}><path d="M12 3 2 20h20zm-1 6h2v6h-2zm0 7.5h2v2h-2z" /></Svg>
+}

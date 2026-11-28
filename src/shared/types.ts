@@ -76,3 +76,15 @@ export interface LibrarySong extends SongMetadata {
   // Thời điểm thêm vào thư viện (epoch ms)
   addedAt: number
 }
+
+// Kết quả một lượt import
+export interface ImportResult {
+  // Bài mới được thêm
+  added: LibrarySong[]
+
+  // Bài đã có sẵn trong thư viện, bị bỏ qua
+  skipped: number
+
+  // Tên file không đọc được (hỏng, sai định dạng, không còn tồn tại)
+  failed: string[]
+}

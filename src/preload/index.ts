@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 
-import type { ArtworkLookupResult, LibrarySong } from '../shared/types'
+import type { ArtworkLookupResult, ImportResult, LibrarySong } from '../shared/types'
 
 // Custom APIs for renderer
 const api = {
@@ -13,7 +13,7 @@ const api = {
     get: (): Promise<LibrarySong[]> =>
       ipcRenderer.invoke('library:get'),
 
-    import: (): Promise<LibrarySong[]> =>
+    import: (): Promise<ImportResult> =>
       ipcRenderer.invoke('library:import'),
 
     remove: (filePaths: string[]): Promise<string[]> =>
