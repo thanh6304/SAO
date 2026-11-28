@@ -41,7 +41,7 @@ npm run build:linux   # Linux
 ```
 
 Installer chưa ký số nên Windows SmartScreen sẽ cảnh báo lần đầu chạy (chọn _More info → Run anyway_).
-Thư viện, playlist và lịch sử nghe lưu ở `%APPDATA%music-app` và được giữ lại khi gỡ cài đặt.
+Thư viện, playlist và lịch sử nghe lưu ở `%APPDATA%/music-app` (thư mục `music-app` trong AppData\Roaming) và được giữ lại khi gỡ cài đặt.
 
 ## Phát triển
 
