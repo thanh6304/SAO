@@ -202,15 +202,31 @@ export const en = {
     offline: 'YouTube cannot be reached. Check your Internet connection.',
     offlineRow: 'Offline',
     addFailed: 'The link could not be saved.',
-    rename: 'Rename…',
-    renameTitle: 'Rename song',
-    songName: 'Song name',
-    artistName: 'Artist',
-    renameFailed: 'The song could not be renamed.',
     openOnYouTube: 'Open on YouTube',
     embedBlocked: 'The owner does not allow this video to play outside YouTube.',
     notAvailable: 'This video is no longer available.',
     playerError: 'YouTube could not play this video.'
+  },
+
+  edit: {
+    menu: 'Edit info…',
+    menuMany: (n: number) => `Edit info of ${n} songs…`,
+    title: 'Edit song info',
+    titleMany: (n: number) => `Edit ${n} songs`,
+    songName: 'Song name',
+    artistName: 'Artist',
+    albumName: 'Album',
+    keep: 'Keep as is',
+    hint: 'Changes are kept in this app only; your files are not modified.',
+    failed: 'The changes could not be saved.'
+  },
+
+  kinds: {
+    label: 'Song type',
+    all: 'All',
+    audio: 'Music',
+    video: 'MV',
+    youtube: 'YouTube'
   },
 
   importButton: {

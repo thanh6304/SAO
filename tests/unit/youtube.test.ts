@@ -75,7 +75,7 @@ describe('link YouTube', () => {
     vi.unstubAllGlobals()
   })
 
-  it('bài link trong thư viện: lưu một lần, đổi tên, thời lượng; bài file không đổi tên được', async () => {
+  it('bài link trong thư viện: lưu một lần, sửa tên, thời lượng', async () => {
     userData.path = createTempUserData('links')
     await lib.initLibrary()
 
@@ -85,13 +85,12 @@ describe('link YouTube', () => {
     await lib.addLinkSong(ID, { ...info, title: 'other' })
     expect(lib.getStoredFilePaths()).toEqual([youtubeSongPath(ID)])
 
-    await lib.renameLinkSong(youtubeSongPath(ID), 'B', 'C')
+    await lib.editSongs([youtubeSongPath(ID)], { title: 'B', artist: 'C' })
     await lib.setLinkDuration(youtubeSongPath(ID), 42)
     await lib.initLibrary()
 
     expect((await lib.getLibrarySongs(() => true))[0]).toMatchObject({
       title: 'B', artist: 'C', duration: 42, format: 'YouTube', hasVideo: true, artworkStatus: 'not-found'
     })
-    expect(await lib.renameLinkSong('C:/music/a.mp3', 'x', 'y')).toBeNull()
   })
 })

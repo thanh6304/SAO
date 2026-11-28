@@ -339,3 +339,10 @@ export type DataMoveResult =
 export type AddLinkResult =
   | { status: 'added' | 'exists' | 'restricted'; song: LibrarySong }
   | { status: 'invalid' | 'not-found' | 'offline' }
+
+// Thông tin người dùng tự sửa; field không có = giữ nguyên
+export interface SongEdit {
+  title?: string
+  artist?: string
+  album?: string
+}

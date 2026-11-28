@@ -94,7 +94,8 @@ import { createFolderWatcher } from './services/folderWatcher'
 import { syncLibrary } from './services/librarySyncService'
 import { extractAudioArgs } from './services/openFilesService'
 import { createFileStream, parseByteRange } from './services/mediaStream'
-import { enterMini, leaveMini, resetMini } from './services/miniWindowService'
+import { enterMini, isMini, leaveMini, normalBoundsWhileMini, resetMini } from './services/miniWindowService'
+import { getWindowState, saveWindowState } from './services/windowStateService'
 import { APP_REFERER, lookupVideo, PLAYER_CSP, PLAYER_PAGE, PLAYER_SCHEME } from './services/youtubeService'
 import { isVideoId, isYouTubeSong, parseYouTubeLink, watchUrl, youtubeIdOf, youtubeSongPath } from '../shared/youtube'
 import { suggestRelocations, type PathMove } from './services/pathUtils'
@@ -132,7 +133,7 @@ import { buildM3u, MAX_M3U_BYTES, parseM3u } from './services/m3uService'
 import {
   addSongs,
   addLinkSong,
-  renameLinkSong,
+  editSongs,
   setLinkDuration,
   findSongPath,
   relocateSongs,
@@ -592,9 +593,25 @@ function refreshTray(): void {
 const BLUR_SETTLE_MS = 120
 
 function setMini(window: BrowserWindow, mini: boolean): void {
-  const changed = mini ? enterMini(window) : leaveMini(window)
+  // Rời mini: nhớ chỗ người dùng đã đặt khung
+  if (!mini && isMini()) saveWindowState({ mini: window.getBounds() })
+
+  const changed = mini ? enterMini(window, getWindowState().mini) : leaveMini(window)
 
   if (changed) window.webContents.send('window:mini-changed', mini)
+}
+
+// Nhớ vị trí + kích thước cho lần mở sau
+function rememberWindow(window: BrowserWindow): void {
+  if (window.isDestroyed() || window.isMinimized() || window.isFullScreen()) return
+
+  if (isMini()) {
+    const normal = normalBoundsWhileMini()
+
+    saveWindowState({ mini: window.getBounds(), ...(normal ? { main: normal } : {}) })
+  } else {
+    saveWindowState({ main: { ...window.getNormalBounds(), maximized: window.isMaximized() } })
+  }
 }
 
 // Đang phát link YouTube mà người dùng chuyển sang app khác → giữ trình phát trên màn hình
@@ -688,9 +705,12 @@ function createWindow(): void {
 
   resumePlaybackStateWrites()
 
+  const remembered = getWindowState().main
+
   mainWindow = new BrowserWindow({
-    width: 1180,
-    height: 760,
+    width: remembered?.width ?? 1180,
+    height: remembered?.height ?? 760,
+    ...(remembered ? { x: remembered.x, y: remembered.y } : {}),
     minWidth: 760,
     minHeight: 520,
     backgroundColor: '#07111f',
@@ -726,7 +746,23 @@ function createWindow(): void {
     isQuitting = true
   })
 
+  // Kéo / đổi kích thước bắn liên tục → ghi sau khi yên
+  let rememberTimer: NodeJS.Timeout | undefined
+  const scheduleRemember = (): void => {
+    clearTimeout(rememberTimer)
+    rememberTimer = setTimeout(() => rememberWindow(window), 400)
+  }
+
+  window.on('resize', scheduleRemember)
+  window.on('move', scheduleRemember)
+  window.on('close', () => {
+    clearTimeout(rememberTimer)
+    rememberWindow(window)
+  })
+
   window.on('ready-to-show', () => {
+    if (remembered?.maximized) window.maximize()
+
     window.show()
   })
 
@@ -1449,18 +1485,21 @@ app.whenReady().then(async () => {
     return toResult(lookup.status === 'ok' ? 'added' : 'restricted')
   })
 
-  ipcMain.handle('links:rename', async (_, filePath: unknown, title: unknown, artist: unknown) => {
+  // Sửa tên / nghệ sĩ / album trong thư viện (không ghi vào file). Tên bài chỉ sửa khi chọn MỘT bài.
+  ipcMain.handle('library:edit-songs', async (_, filePaths: unknown, changes: unknown) => {
 
-    const songPath = assertLibraryPath(filePath)
-    const name = typeof title === 'string' ? title.trim().slice(0, 300) : ''
+    const paths = libraryPathList(filePaths)
+    const data = (changes && typeof changes === 'object' ? changes : {}) as Record<string, unknown>
+    const text = (value: unknown): string | undefined =>
+      typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 300) : undefined
 
-    if (!name || typeof artist !== 'string') throw new Error('Invalid name')
+    const edited = await withLibraryLock(() => editSongs(paths, {
+      title: paths.length === 1 ? text(data.title) : undefined,
+      artist: text(data.artist),
+      album: text(data.album)
+    }))
 
-    const song = await withLibraryLock(() => renameLinkSong(songPath, name, artist.trim().slice(0, 300)))
-
-    if (!song) throw new Error('Not a link')
-
-    return (await toLibrarySongs([song], () => true))[0]
+    return toLibrarySongs(edited, (filePath) => !missingFiles.has(filePath))
   })
 
   ipcMain.handle('links:set-duration', async (_, filePath: unknown, duration: unknown) => {

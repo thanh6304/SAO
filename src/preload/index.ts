@@ -6,6 +6,7 @@ import type {
   CustomArtworkResult,
   DataMoveResult,
   AddLinkResult,
+  SongEdit,
   Lyrics,
   LibraryChanges,
   LocateResult,
@@ -82,6 +83,9 @@ const api = {
     // Main tự mở hộp thoại chọn ảnh — trang không gửi đường dẫn ảnh
     chooseArtwork: (filePaths: string[]): Promise<CustomArtworkResult> =>
       ipcRenderer.invoke('library:choose-artwork', filePaths),
+
+    editSongs: (filePaths: string[], changes: SongEdit): Promise<LibrarySong[]> =>
+      ipcRenderer.invoke('library:edit-songs', filePaths, changes),
 
     // Quét lại thư mục theo dõi
     sync: (): Promise<LibraryChanges> =>
@@ -188,9 +192,6 @@ const api = {
   links: {
     add: (input: string): Promise<AddLinkResult> =>
       ipcRenderer.invoke('links:add', input),
-
-    rename: (filePath: string, title: string, artist: string): Promise<LibrarySong> =>
-      ipcRenderer.invoke('links:rename', filePath, title, artist),
 
     setDuration: (filePath: string, duration: number): Promise<void> =>
       ipcRenderer.invoke('links:set-duration', filePath, duration),

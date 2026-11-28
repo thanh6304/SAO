@@ -2287,7 +2287,7 @@ ul {
   color: var(--warning);
 }
 
-.rename-link {
+.edit-songs {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -2346,4 +2346,32 @@ ul {
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Lọc theo loại: Tất cả / Nhạc / MV / YouTube */
+.kind-filter {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.kind-filter__chip {
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.kind-filter__chip:hover {
+  background: var(--surface-hover);
+}
+
+.kind-filter__chip.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
 }

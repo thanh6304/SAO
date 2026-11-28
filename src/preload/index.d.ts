@@ -4,6 +4,7 @@ import type {
   CustomArtworkResult,
   DataMoveResult,
   AddLinkResult,
+  SongEdit,
   Lyrics,
   LibraryChanges,
   LocateResult,
@@ -40,6 +41,7 @@ interface SAOApi {
     setArtwork: (filePath: string, artworkDataUrl: string) => Promise<void>
     rejectArtwork: (filePath: string) => Promise<void>
     chooseArtwork: (filePaths: string[]) => Promise<CustomArtworkResult>
+    editSongs: (filePaths: string[], changes: SongEdit) => Promise<LibrarySong[]>
     sync: () => Promise<LibraryChanges>
     locate: (filePath: string) => Promise<LocateResult>
     onChanged: (listener: (changes: LibraryChanges) => void) => () => void
@@ -83,7 +85,6 @@ interface SAOApi {
 
   links: {
     add: (input: string) => Promise<AddLinkResult>
-    rename: (filePath: string, title: string, artist: string) => Promise<LibrarySong>
     setDuration: (filePath: string, duration: number) => Promise<void>
     openExternal: (filePath: string) => Promise<void>
   }

@@ -25,7 +25,8 @@ export function isMini(): boolean {
   return saved !== null
 }
 
-export function enterMini(window: BrowserWindow): boolean {
+// `remembered`: vị trí + kích thước cửa sổ mini lần trước (người dùng đã kéo)
+export function enterMini(window: BrowserWindow, remembered?: Rectangle): boolean {
   if (saved || window.isFullScreen()) return false
 
   const maximized = window.isMaximized()
@@ -38,7 +39,7 @@ export function enterMini(window: BrowserWindow): boolean {
   const area = screen.getDisplayMatching(saved.bounds).workArea
 
   window.setMinimumSize(MINI_MINIMUM.width, MINI_MINIMUM.height)
-  window.setBounds({
+  window.setBounds(remembered ?? {
     x: area.x + area.width - MINI_SIZE.width - MARGIN,
     y: area.y + area.height - MINI_SIZE.height - MARGIN,
     ...MINI_SIZE
@@ -61,6 +62,11 @@ export function leaveMini(window: BrowserWindow): boolean {
   if (maximized) window.maximize()
 
   return true
+}
+
+// Đang mini thì kích thước "thật" của cửa sổ là cái đã cất đi
+export function normalBoundsWhileMini(): (Rectangle & { maximized: boolean }) | null {
+  return saved ? { ...saved.bounds, maximized: saved.maximized } : null
 }
 
 // Cửa sổ mới → không còn gì để khôi phục

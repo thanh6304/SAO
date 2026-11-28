@@ -12,12 +12,16 @@ import type { LibraryItem } from '../types'
 import {
   createSongMatcher,
   formatTotalDuration,
+  SONG_KINDS,
+  songKind,
   SORT_KEYS,
   sortSongs,
   totalDuration,
+  type SongKind,
   type SortDirection,
   type SortKey
 } from '../utils/library'
+import { emptySelection } from '../services/selection'
 import { PlayButtons, type SongHandlers } from './shared'
 
 // ========================================
@@ -39,6 +43,12 @@ function isSongSort(value: unknown): value is SongSort {
     SORT_KEYS.includes(sort.key) &&
     (sort.direction === 'asc' || sort.direction === 'desc')
   )
+}
+
+type KindFilter = 'all' | SongKind
+
+function isKindFilter(value: unknown): value is KindFilter {
+  return value === 'all' || SONG_KINDS.includes(value as SongKind)
 }
 
 interface SongsViewProps {
@@ -70,14 +80,27 @@ function SongsView({
   const deferredQuery = useDeferredValue(query)
   const [sort, setSort] = usePersistentState<SongSort>('songs-sort', DEFAULT_SORT, isSongSort)
 
-  const visible = useMemo(
-    () => sortSongs(songs.filter(createSongMatcher(deferredQuery)), sort.key, sort.direction),
-    [songs, deferredQuery, sort]
-  )
+  const [storedKind, setKind] = usePersistentState<KindFilter>('songs-kind', 'all', isKindFilter)
+
+  // Các loại đang có trong thư viện; chỉ hiện bộ lọc khi có từ hai loại
+  const kinds = useMemo(() => {
+    const present = new Set(songs.map(songKind))
+
+    return SONG_KINDS.filter((item) => present.has(item))
+  }, [songs])
+
+  // Loại đang chọn không còn bài nào (hoặc chỉ còn một loại) → coi như "Tất cả"
+  const kind: KindFilter = storedKind !== 'all' && kinds.length > 1 && kinds.includes(storedKind) ? storedKind : 'all'
+
+  const visible = useMemo(() => {
+    const ofKind = kind === 'all' ? songs : songs.filter((song) => songKind(song) === kind)
+
+    return sortSongs(ofKind.filter(createSongMatcher(deferredQuery)), sort.key, sort.direction)
+  }, [songs, kind, deferredQuery, sort])
 
   // Ngữ cảnh phát = đúng danh sách đang hiển thị.
   // Không lọc + thứ tự mặc định → null (cả thư viện: bài mới import tự nối vào).
-  const isDefaultList = !deferredQuery.trim() && sort.key === 'added' && sort.direction === 'asc'
+  const isDefaultList = kind === 'all' && !deferredQuery.trim() && sort.key === 'added' && sort.direction === 'asc'
 
   const context = useMemo(
     () => (isDefaultList ? null : visible.map((song) => song.filePath)),
@@ -91,7 +114,7 @@ function SongsView({
     [toggleSong, context]
   )
 
-  const subtitle = deferredQuery.trim()
+  const subtitle = deferredQuery.trim() || kind !== 'all'
     ? t.songs.filtered(visible.length, songs.length)
     : songs.length > 0
       ? `${t.count.songs(songs.length)} · ${formatTotalDuration(totalDuration(songs))}`
@@ -134,6 +157,26 @@ function SongsView({
               {sort.direction === 'asc' ? <SortAscendingIcon size={18} /> : <SortDescendingIcon size={18} />}
             </button>
           </div>
+        </div>
+      )}
+
+      {kinds.length > 1 && (
+        <div className="kind-filter" role="group" aria-label={t.kinds.label}>
+          {(['all', ...kinds] as KindFilter[]).map((item) => (
+            <button
+              key={item}
+              type="button"
+              className={`kind-filter__chip${kind === item ? ' is-active' : ''}`}
+              aria-pressed={kind === item}
+              onClick={() => {
+                setKind(item)
+                // Bài bị lọc đi không được nằm lại trong lựa chọn (thao tác nhóm sẽ đụng bài không thấy)
+                handlers.onSelectionChange(emptySelection, [])
+              }}
+            >
+              {t.kinds[item]}
+            </button>
+          ))}
         </div>
       )}
 

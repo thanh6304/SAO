@@ -1,5 +1,6 @@
 import type { LibraryItem } from '../types'
 import { t } from '../services/i18n'
+import { isYouTubeSong } from '../../../shared/youtube'
 
 // ========================================
 // LIBRARY HELPERS
@@ -78,6 +79,17 @@ export function matchesText(query: string, ...values: Array<string | null>): boo
   const haystack = normalizeForSearch(values.filter(Boolean).join(' '))
 
   return words.every((word) => haystack.includes(word))
+}
+
+// Loại bài, để lọc trong màn hình Bài hát
+export type SongKind = 'audio' | 'video' | 'youtube'
+
+export const SONG_KINDS: readonly SongKind[] = ['audio', 'video', 'youtube']
+
+export function songKind(song: LibraryItem): SongKind {
+  if (isYouTubeSong(song.filePath)) return 'youtube'
+
+  return song.hasVideo ? 'video' : 'audio'
 }
 
 // ========================================

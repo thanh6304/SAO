@@ -214,9 +214,9 @@ run(async (t) => {
 
   t.section('Đổi tên, offline, mở lại app')
   await t.key('Escape')
-  await t.menuPick(await t.rowIndexOf('Fake Song A'), 'Rename…')
+  await t.menuPick(await t.rowIndexOf('Fake Song A'), 'Edit info…')
   await t.wait(300)
-  await t.typeInto('.modal input', 'Renamed Link')
+  await t.typeInto('.edit-songs__title', 'Renamed Link')
   await t.clickText('.modal button', 'Save')
   t.ok(await t.waitFor("document.body.textContent.includes('Renamed Link')"), 'đổi tên bài từ link')
 

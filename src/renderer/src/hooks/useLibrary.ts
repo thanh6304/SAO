@@ -5,7 +5,8 @@ import type {
   ImportProgress,
   ImportResult,
   LibraryChanges,
-  LibrarySong
+  LibrarySong,
+  SongEdit
 } from '../../../shared/types'
 import { applyLibraryChanges } from '../services/libraryChanges'
 import { audioService } from '../services/audioService'
@@ -81,7 +82,7 @@ export interface Library {
 
   // Lưu link YouTube thành một bài. Trả false nếu không lưu được (đã báo lý do).
   addLink: (input: string) => Promise<boolean>
-  renameLink: (filePath: string, title: string, artist: string) => void
+  editSongs: (filePaths: string[], changes: SongEdit) => void
 
   // Đăng ký nghe khi bài đổi đường dẫn (hàng đợi, playlist cần đổi theo). Trả hàm huỷ.
   onRelocated: (listener: (moves: Map<string, string>) => void) => () => void
@@ -514,15 +515,29 @@ export function useLibrary(notify: Notify, onlineArtwork: boolean): Library {
     }
   }, [])
 
-  const renameLink = useCallback((filePath: string, title: string, artist: string): void => {
-    window.api.links
-      .rename(filePath, title, artist)
-      .then((song) => updateSong(filePath, { title: song.title, artist: song.artist }))
-      .catch((error) => {
-        console.error('Cannot rename link:', error)
-        notifyRef.current(t().youtube.renameFailed)
+  const editSongs = useCallback((filePaths: string[], changes: SongEdit): void => {
+    window.api.library
+      .editSongs(filePaths, changes)
+      .then((edited) => {
+        const byPath = new Map(edited.map((song) => [song.filePath, song]))
+
+        setSongs((currentSongs) =>
+          currentSongs.map((song) => {
+            const fresh = byPath.get(song.filePath)
+
+            if (!fresh) return song
+
+            const { title, artist, album, albumArtist } = fresh
+
+            return { ...song, title, artist, album, albumArtist }
+          })
+        )
       })
-  }, [updateSong])
+      .catch((error) => {
+        console.error('Cannot edit songs:', error)
+        notifyRef.current(t().edit.failed)
+      })
+  }, [])
 
   // Thời lượng của link chỉ biết khi trình phát đã nạp video
   const knownDurations = useRef(new Set<string>())
@@ -591,7 +606,7 @@ export function useLibrary(notify: Notify, onlineArtwork: boolean): Library {
   return {
     songs: visibleSongs,
     addLink,
-    renameLink,
+    editSongs,
     loaded,
     importing,
     importProgress,

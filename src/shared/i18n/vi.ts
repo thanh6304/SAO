@@ -200,15 +200,31 @@ export const vi: Messages = {
     offline: 'Không kết nối được YouTube. Hãy kiểm tra mạng.',
     offlineRow: 'Đang offline',
     addFailed: 'Không lưu được link.',
-    rename: 'Đổi tên…',
-    renameTitle: 'Đổi tên bài',
-    songName: 'Tên bài',
-    artistName: 'Nghệ sĩ',
-    renameFailed: 'Không đổi tên được bài.',
     openOnYouTube: 'Mở trên YouTube',
     embedBlocked: 'Chủ video không cho phát ngoài YouTube.',
     notAvailable: 'Video này không còn nữa.',
     playerError: 'YouTube không phát được video này.'
+  },
+
+  edit: {
+    menu: 'Sửa thông tin…',
+    menuMany: (n) => `Sửa thông tin ${n} bài…`,
+    title: 'Sửa thông tin bài',
+    titleMany: (n) => `Sửa thông tin ${n} bài`,
+    songName: 'Tên bài',
+    artistName: 'Nghệ sĩ',
+    albumName: 'Album',
+    keep: 'Giữ nguyên',
+    hint: 'Chỉ đổi trong thư viện của app, file không bị sửa.',
+    failed: 'Không lưu được thông tin.'
+  },
+
+  kinds: {
+    label: 'Loại bài',
+    all: 'Tất cả',
+    audio: 'Nhạc',
+    video: 'MV',
+    youtube: 'YouTube'
   },
 
   importButton: {

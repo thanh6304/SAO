@@ -7,7 +7,7 @@ import { ConfirmDialog, TextPromptDialog } from './components/Dialog'
 import DropOverlay from './components/DropOverlay'
 import MiniControls from './components/MiniControls'
 import NowPlaying from './components/NowPlaying'
-import RenameLinkDialog from './components/RenameLinkDialog'
+import EditSongsDialog from './components/EditSongsDialog'
 import PlayerBar from './components/PlayerBar'
 import QueuePanel from './components/QueuePanel'
 import SelectionBar from './components/SelectionBar'
@@ -67,7 +67,7 @@ type DialogState =
   | { kind: 'add'; songs: string[] }
   | { kind: 'remove'; songs: string[] }
   | { kind: 'add-link' }
-  | { kind: 'rename-link'; song: LibraryItem }
+  | { kind: 'edit'; songs: LibraryItem[] }
 
 // Chỉ nhớ màn hình gốc giữa các lần mở app (không nhớ album / nghệ sĩ cụ thể)
 type TopView = Extract<View, { name: 'songs' | 'albums' | 'artists' }>
@@ -448,6 +448,7 @@ function App({ initialSettings }: AppProps): React.JSX.Element {
     },
     { label: t.menu.addToPlaylist, onSelect: () => setDialog({ kind: 'add', songs: selectedPaths }) },
     ...(view.name === 'playlist' ? [{ label: t.menu.removeFromThisPlaylist, onSelect: removeSelectedFromPlaylist }] : []),
+    { label: t.edit.menuMany(selectedSongs.length), onSelect: () => setDialog({ kind: 'edit', songs: selectedSongs }) },
     {
       label: t.menu.changeArtworkMany(selectedSongs.length),
       onSelect: () => void library.chooseCustomArtwork(selectedPaths),
@@ -484,10 +485,10 @@ function App({ initialSettings }: AppProps): React.JSX.Element {
           onSelect: () => void collections.removeFromPlaylist(view.id, song.filePath)
         }]
         : []),
+      { label: t.edit.menu, onSelect: () => setDialog({ kind: 'edit', songs: [song] }) },
       { label: t.menu.changeArtwork, onSelect: () => void library.chooseCustomArtwork([song.filePath]) },
       ...(isYouTubeSong(song.filePath)
         ? [
-          { label: t.youtube.rename, onSelect: () => setDialog({ kind: 'rename-link', song }) },
           { label: t.youtube.openOnYouTube, onSelect: () => void window.api.links.openExternal(song.filePath) }
         ]
         : []),
@@ -699,10 +700,10 @@ function App({ initialSettings }: AppProps): React.JSX.Element {
         />
       )}
 
-      {dialog?.kind === 'rename-link' && (
-        <RenameLinkDialog
-          song={dialog.song}
-          onSave={(title, artist) => library.renameLink(dialog.song.filePath, title, artist)}
+      {dialog?.kind === 'edit' && (
+        <EditSongsDialog
+          songs={dialog.songs}
+          onSave={(changes) => library.editSongs(dialog.songs.map((song) => song.filePath), changes)}
           onClose={closeDialog}
         />
       )}

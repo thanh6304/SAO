@@ -82,6 +82,9 @@ export interface StoredSong {
   fileSize: number | null
   fileModifiedAt: number | null
 
+  // Người dùng đã tự sửa tên / nghệ sĩ / album → đọc lại tag không được ghi đè
+  edited?: boolean
+
   addedAt: number
 }
 
@@ -187,6 +190,8 @@ function parseStoredSong(value: unknown): StoredSong | null {
     // Bản ghi lưu trước Phase 11 chưa đọc ReplayGain → bỏ dấu vết để lần refresh đọc lại file một lần
     fileSize: song.trackGain === undefined ? null : optionalNumber(song.fileSize),
     fileModifiedAt: optionalNumber(song.fileModifiedAt),
+
+    edited: song.edited === true,
 
     addedAt: typeof song.addedAt === 'number' ? song.addedAt : Date.now()
   }
@@ -648,7 +653,11 @@ export async function updateScannedSongs(
 
     if (!song) continue
 
-    Object.assign(song, metadataFields(metadata, stamp))
+    const kept = song.edited
+      ? { title: song.title, artist: song.artist, album: song.album, albumArtist: song.albumArtist }
+      : null
+
+    Object.assign(song, metadataFields(metadata, stamp), kept)
 
     const previousFile = song.artworkFile
 
@@ -762,17 +771,33 @@ export async function addLinkSong(
   return song
 }
 
-// Đổi tên / nghệ sĩ của bài từ link (bài file lấy từ tag nên không đổi ở đây)
-export async function renameLinkSong(filePath: string, title: string, artist: string): Promise<StoredSong | null> {
-  const song = songs.find((item) => item.filePath === filePath)
+export interface SongEdit {
+  title?: string
+  artist?: string
+  album?: string
+}
 
-  if (!song || !isYouTubeSong(filePath)) return null
+// Người dùng sửa thông tin. CHỈ lưu trong thư viện, không ghi vào file nhạc.
+export async function editSongs(filePaths: string[], changes: SongEdit): Promise<StoredSong[]> {
+  const targets = new Set(filePaths)
+  const edited = songs.filter((song) => targets.has(song.filePath))
 
-  song.title = title
-  song.artist = artist || 'Unknown'
-  await persist()
+  for (const song of edited) {
+    if (changes.title !== undefined) song.title = changes.title || song.title
+    if (changes.album !== undefined) song.album = changes.album || 'Unknown'
 
-  return song
+    if (changes.artist !== undefined) {
+      song.artist = changes.artist || 'Unknown'
+      // Gom nhóm ưu tiên album artist → phải bỏ, nếu không bài vẫn nằm dưới nghệ sĩ cũ
+      song.albumArtist = null
+    }
+
+    song.edited = true
+  }
+
+  if (edited.length > 0) await persist()
+
+  return edited
 }
 
 // Thời lượng của link chỉ biết sau khi trình phát nạp video
