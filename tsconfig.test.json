@@ -1,0 +1,17 @@
+{
+  "extends": "@electron-toolkit/tsconfig/tsconfig.node.json",
+  "include": [
+    "tests/**/*.ts",
+    "vitest.config.ts",
+    "src/shared/**/*",
+    "src/main/**/*",
+    "src/renderer/src/types.ts",
+    "src/renderer/src/services/queue.ts",
+    "src/renderer/src/services/listening.ts",
+    "src/renderer/src/utils/library.ts"
+  ],
+  "compilerOptions": {
+    "composite": true,
+    "types": ["node", "electron-vite/node"]
+  }
+}

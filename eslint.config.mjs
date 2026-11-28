@@ -88,5 +88,12 @@ export default defineConfig(
       ...eslintPluginReactRefresh.configs.vite.rules
     }
   },
-  houseStyle
+  houseStyle,
+  {
+    // Script JavaScript thuần (scripts/): JS không có cú pháp khai báo kiểu trả về
+    files: ['**/*.{js,mjs,cjs}'],
+    rules: {
+      '@typescript-eslint/explicit-function-return-type': 'off'
+    }
+  }
 )

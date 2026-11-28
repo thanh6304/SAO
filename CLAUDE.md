@@ -413,7 +413,7 @@ Nền móng cho mọi phase sau: các view Album / Artist / Playlist cần có c
 - [x] Nghe gần đây + đếm số lần phát
 - [x] Lưu playlist trong userData (main sở hữu, giống library — xem mục 4)
 - [x] Import / export M3U (.m3u8, UTF-8, đường dẫn tuyệt đối)
-- [ ] **Kiểm tra tay**: hộp thoại lưu / mở file M3U thật; mở file .m3u8 đã xuất bằng VLC hoặc
+- [x] **Kiểm tra tay** (người dùng xác nhận đạt 2026-11-28): hộp thoại lưu / mở file M3U thật; mở file .m3u8 đã xuất bằng VLC hoặc
       foobar2000 — tự động chỉ kiểm được nội dung file
 
 ### Phase 7 — Chất lượng & phát hành
