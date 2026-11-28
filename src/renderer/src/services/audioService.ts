@@ -1,0 +1,151 @@
+export type AudioStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'error'
+
+export interface AudioState {
+  status: AudioStatus
+  error: string | null
+  currentTime: number
+  duration: number | null
+  volume: number
+  muted: boolean
+}
+
+type AudioStateListener = (state: AudioState) => void
+
+/**
+ * Keeps browser audio APIs out of React components. The renderer only receives
+ * an internal Electron URL, never a local file-system path.
+ */
+class AudioService {
+  private readonly audio = new Audio()
+  private readonly listeners = new Set<AudioStateListener>()
+  private state: AudioState = {
+    status: 'idle',
+    error: null,
+    currentTime: 0,
+    duration: null,
+    volume: 1,
+    muted: false
+  }
+
+  constructor() {
+    this.audio.addEventListener('playing', () => this.updateState('playing'))
+    this.audio.addEventListener('loadedmetadata', () => this.updateState(this.state.status, this.state.error))
+    this.audio.addEventListener('durationchange', () => this.updateState(this.state.status, this.state.error))
+    this.audio.addEventListener('timeupdate', () => this.updateState(this.state.status, this.state.error))
+    this.audio.addEventListener('seeked', () => this.updateState(this.state.status, this.state.error))
+    this.audio.addEventListener('volumechange', () => this.updateState(this.state.status, this.state.error))
+    this.audio.addEventListener('pause', () => {
+      if (!this.audio.ended) this.updateState('paused')
+    })
+    this.audio.addEventListener('ended', () => this.updateState('ended'))
+    this.audio.addEventListener('error', () => {
+      const errorCode = this.audio.error?.code
+      const errorMessage = this.getErrorMessage(errorCode)
+      console.error(`Audio element error: code=${errorCode ?? 'unknown'} source=${this.audio.currentSrc}`)
+      this.updateState('error', errorMessage)
+    })
+  }
+
+  subscribe(listener: AudioStateListener): () => void {
+    this.listeners.add(listener)
+    listener(this.state)
+
+    return () => this.listeners.delete(listener)
+  }
+
+  async play(source: string): Promise<void> {
+    if (this.audio.src !== source) {
+      this.audio.src = source
+      this.audio.load()
+    }
+
+    this.updateState('loading')
+
+    try {
+      await this.audio.play()
+    } catch (error) {
+      console.error('Audio playback failed:', error)
+      this.updateState('error', 'This audio file could not be played.')
+      throw error
+    }
+  }
+
+  pause(): void {
+    this.audio.pause()
+  }
+
+  async resume(): Promise<void> {
+    if (!this.audio.src) {
+      throw new Error('No audio source is loaded')
+    }
+
+    this.updateState('loading')
+
+    try {
+      await this.audio.play()
+    } catch (error) {
+      console.error('Audio resume failed:', error)
+      this.updateState('error', 'This audio file could not be resumed.')
+      throw error
+    }
+  }
+
+  seek(seconds: number): void {
+    if (!Number.isFinite(seconds) || !Number.isFinite(this.audio.duration)) {
+      return
+    }
+
+    this.audio.currentTime = Math.min(Math.max(seconds, 0), this.audio.duration)
+    this.updateState(this.state.status, this.state.error)
+  }
+
+  setVolume(volume: number): void {
+    if (!Number.isFinite(volume)) {
+      return
+    }
+
+    this.audio.volume = Math.min(Math.max(volume, 0), 1)
+
+    if (this.audio.volume > 0) {
+      this.audio.muted = false
+    }
+  }
+
+  toggleMute(): void {
+    this.audio.muted = !this.audio.muted
+  }
+
+  private updateState(status: AudioStatus, error: string | null = null): void {
+    this.state = {
+      status,
+      error,
+      currentTime: Number.isFinite(this.audio.currentTime) ? this.audio.currentTime : 0,
+      duration: Number.isFinite(this.audio.duration) ? this.audio.duration : null,
+      volume: this.audio.volume,
+      muted: this.audio.muted
+    }
+    this.listeners.forEach((listener) => listener(this.state))
+  }
+
+  private getErrorMessage(errorCode: number | undefined): string {
+    if (errorCode === MediaError.MEDIA_ERR_ABORTED) {
+      return 'Audio playback was cancelled.'
+    }
+
+    if (errorCode === MediaError.MEDIA_ERR_NETWORK) {
+      return 'The audio file could not be loaded.'
+    }
+
+    if (errorCode === MediaError.MEDIA_ERR_DECODE) {
+      return 'This audio format or codec is not supported by Electron.'
+    }
+
+    if (errorCode === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) {
+      return 'Electron could not open this audio source.'
+    }
+
+    return 'This audio file could not be played.'
+  }
+}
+
+export const audioService = new AudioService()
