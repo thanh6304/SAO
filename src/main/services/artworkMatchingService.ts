@@ -1,5 +1,5 @@
 
-import type { SongMetadata } from './metadataService'
+import type { ArtworkConfidence, SongMetadata } from '../../shared/types'
 
 // ========================================
 // 1. DATA STRUCTURES
@@ -13,14 +13,14 @@ export interface ArtworkCandidate {
   album: string
   duration: number | null
   releaseId: string | null
-  artworkUrl: string | null
+  releaseGroupId: string | null
 }
 
 // Kết quả sau khi chấm điểm
 export interface ArtworkMatchResult {
   candidate: ArtworkCandidate
   score: number
-  confidence: 'high' | 'medium' | 'low'
+  confidence: ArtworkConfidence
 }
 
 // Trạng thái kết quả tìm kiếm
@@ -60,7 +60,7 @@ function isKnownValue(value: string | null | undefined): boolean {
 }
 
 // Kiểm tra hai chuỗi có giống nhau không
-function isSameText(
+export function isSameText(
   first: string,
   second: string
 ): boolean {
@@ -236,6 +236,18 @@ export function scoreArtworkCandidate(
 // 5. SELECT BEST MATCH
 // ========================================
 
+// Hai ứng viên có dùng chung ảnh bìa (cùng release-group) không
+export function isSameReleaseGroup(
+  first: ArtworkCandidate,
+  second: ArtworkCandidate
+): boolean {
+
+  return (
+    first.releaseGroupId !== null &&
+    first.releaseGroupId === second.releaseGroupId
+  )
+}
+
 export function selectArtworkMatch(
   song: SongMetadata,
   candidates: ArtworkCandidate[]
@@ -258,7 +270,15 @@ export function selectArtworkMatch(
     .sort((a, b) => b.score - a.score)
 
   const best = rankedCandidates[0]
-  const second = rankedCandidates[1]
+
+  // Đối thủ thực sự = ứng viên tốt nhất thuộc release-group KHÁC
+  // Nhiều recording cùng một album (bản gốc, remaster...) có ảnh bìa giống nhau,
+  // hoà điểm giữa chúng không phải là sự mơ hồ
+  const second = rankedCandidates
+    .slice(1)
+    .find((match) =>
+      !isSameReleaseGroup(best.candidate, match.candidate)
+    )
 
   // Kiểm tra người chiến thắng có thực sự rõ ràng không
   const hasClearWinner =

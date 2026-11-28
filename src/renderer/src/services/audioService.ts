@@ -18,6 +18,7 @@ type AudioStateListener = (state: AudioState) => void
 class AudioService {
   private readonly audio = new Audio()
   private readonly listeners = new Set<AudioStateListener>()
+  private readonly endedListeners = new Set<() => void>()
   private state: AudioState = {
     status: 'idle',
     error: null,
@@ -37,7 +38,10 @@ class AudioService {
     this.audio.addEventListener('pause', () => {
       if (!this.audio.ended) this.updateState('paused')
     })
-    this.audio.addEventListener('ended', () => this.updateState('ended'))
+    this.audio.addEventListener('ended', () => {
+      this.updateState('ended')
+      this.endedListeners.forEach((listener) => listener())
+    })
     this.audio.addEventListener('error', () => {
       const errorCode = this.audio.error?.code
       const errorMessage = this.getErrorMessage(errorCode)
@@ -51,6 +55,16 @@ class AudioService {
     listener(this.state)
 
     return () => this.listeners.delete(listener)
+  }
+
+  /**
+   * Fires once per track end. Use this for auto-advance instead of watching
+   * `status === 'ended'` in an effect, which would set state inside the effect.
+   */
+  onEnded(listener: () => void): () => void {
+    this.endedListeners.add(listener)
+
+    return () => this.endedListeners.delete(listener)
   }
 
   async play(source: string): Promise<void> {

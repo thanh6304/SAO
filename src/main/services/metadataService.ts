@@ -2,19 +2,10 @@
 import { parseFile } from 'music-metadata/node'
 import { basename } from 'node:path'
 
-// 1. Cấu trúc thông tin bài hát
-export interface SongMetadata {
-  filePath: string
-  fileName: string
-  title: string
-  artist: string
-  album: string
-  duration: number | null
-  format: string
+// 1. Cấu trúc thông tin bài hát nằm ở shared/types
+import type { SongMetadata } from '../../shared/types'
 
-  artworkDataUrl: string | null
-  artworkSource: 'embedded' | 'none'
-}
+export type { SongMetadata }
 
 // 2. Đọc Metadata và Album Artwork
 export async function getSongMetadata(

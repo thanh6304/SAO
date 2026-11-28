@@ -1,5 +1,8 @@
 
-import type { ArtworkCandidate } from './artworkMatchingService'
+import {
+  isSameText,
+  type ArtworkCandidate
+} from './artworkMatchingService'
 
 // ========================================
 // 1. SHARED CONFIGURATION
@@ -8,6 +11,36 @@ import type { ArtworkCandidate } from './artworkMatchingService'
 // Thông tin nhận diện ứng dụng khi gọi MusicBrainz
 const USER_AGENT =
   'SAO-Music-Player/1.0.0 (Desktop Music Player)'
+
+// Khoảng cách tối thiểu giữa hai request MusicBrainz (giới hạn 1 request/giây)
+const MUSICBRAINZ_INTERVAL_MS = 1100
+
+// Số lần thử lại khi MusicBrainz trả về 503 (quá tải / vượt rate limit)
+const MUSICBRAINZ_MAX_RETRIES = 3
+
+// Timeout cho mỗi request
+const REQUEST_TIMEOUT_MS = 10_000
+const IMAGE_TIMEOUT_MS = 15_000
+
+// Ảnh bìa lớn hơn mức này sẽ bị bỏ qua
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024
+
+// Chỉ chấp nhận định dạng ảnh raster thông dụng
+const ALLOWED_IMAGE_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif'
+])
+
+// Kích thước ảnh lấy từ Cover Art Archive
+const COVER_SIZE = 'front-500'
+
+function delay(ms: number): Promise<void> {
+  return new Promise<void>((resolve) =>
+    setTimeout(resolve, ms)
+  )
+}
 
 // ========================================
 // 2. MUSICBRAINZ RATE LIMIT
@@ -30,13 +63,11 @@ function withRateLimit<T>(
 
     const waitTime = Math.max(
       0,
-      1100 - elapsed
+      MUSICBRAINZ_INTERVAL_MS - elapsed
     )
 
     if (waitTime > 0) {
-      await new Promise<void>((resolve) =>
-        setTimeout(resolve, waitTime)
-      )
+      await delay(waitTime)
     }
 
     lastRequestTime = Date.now()
@@ -51,6 +82,50 @@ function withRateLimit<T>(
   )
 
   return nextRequest
+}
+
+// Gửi request MusicBrainz, tự thử lại khi bị 503
+// Việc thử lại diễn ra bên trong hàng đợi, nên các request khác cũng phải chờ
+async function musicBrainzFetch(
+  url: URL
+): Promise<Response> {
+
+  return withRateLimit(async () => {
+
+    for (let attempt = 0; ; attempt++) {
+
+      const response = await fetch(url, {
+        headers: {
+          'User-Agent': USER_AGENT
+        },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      })
+
+      lastRequestTime = Date.now()
+
+      if (
+        response.status !== 503 ||
+        attempt >= MUSICBRAINZ_MAX_RETRIES
+      ) {
+        return response
+      }
+
+      // MusicBrainz gửi kèm Retry-After (giây)
+      const retryAfter = Number(
+        response.headers.get('retry-after')
+      )
+
+      const waitTime = Number.isFinite(retryAfter) && retryAfter > 0
+        ? retryAfter * 1000
+        : 2000
+
+      console.warn(
+        `MusicBrainz 503, retrying in ${waitTime}ms (attempt ${attempt + 1})`
+      )
+
+      await delay(Math.min(waitTime, 10_000))
+    }
+  })
 }
 
 // ========================================
@@ -73,6 +148,12 @@ function hasKnownArtist(artist: string): boolean {
   )
 }
 
+// Escape ký tự đặc biệt bên trong cụm "..." của Lucene query
+// Nếu không, tên bài có dấu " sẽ làm hỏng câu truy vấn
+function escapePhrase(value: string): string {
+  return value.replace(/[\\"]/g, '\\$&')
+}
+
 // ========================================
 // 4. MUSICBRAINZ DATA INTERFACES
 // ========================================
@@ -88,6 +169,20 @@ interface MBArtistCredit {
   joinphrase?: string
 }
 
+interface MBReleaseGroup {
+  id: string
+  'primary-type'?: string
+  'secondary-types'?: string[]
+}
+
+interface MBReleaseItem {
+  id: string
+  title: string
+  status?: string
+
+  'release-group'?: MBReleaseGroup
+}
+
 interface MBRecordingItem {
   id: string
   title: string
@@ -95,6 +190,10 @@ interface MBRecordingItem {
   length?: number
 
   'artist-credit'?: MBArtistCredit[]
+
+  // Kết quả search đã kèm sẵn danh sách release,
+  // nên không cần gọi thêm API lookup cho từng recording
+  releases?: MBReleaseItem[]
 }
 
 interface MBRecordingSearchResponse {
@@ -103,154 +202,278 @@ interface MBRecordingSearchResponse {
   offset?: number
 }
 
-interface MBReleaseItem {
-  id: string
-  title: string
-}
-
-interface MBRecordingDetails {
-  id?: string
-  title?: string
-  releases?: MBReleaseItem[]
-}
-
-interface MusicBrainzReleaseGroup {
-  id: string
-  title: string
-  score: number
-}
-
-interface MusicBrainzResponse {
-  'release-groups'?: MusicBrainzReleaseGroup[]
-  count?: number
-  offset?: number
-}
-
 // ========================================
-// 5. SEARCH RELEASE GROUP
+// 5. SEARCH RECORDING CANDIDATES
 // ========================================
 
-// Tìm Release Group trên MusicBrainz
-async function searchReleaseGroup(
-  title: string,
+// Dữ liệu dùng để tìm Recording
+interface RecordingSearchInput {
+  title: string
   artist: string
-): Promise<string | null> {
+  album: string
+  duration: number | null
+}
 
-  const cleanTitle = normalizeTitle(title)
+// Độ lệch thời lượng (giây) vẫn được cộng điểm khi tìm kiếm
+const DURATION_BOOST_WINDOW = 5
 
-  // Tạo câu truy vấn
-  let query = `releasegroup:"${cleanTitle}"`
+// Tạo câu truy vấn Lucene
+// - "+field:..."  bắt buộc phải khớp (lọc)
+// - "field:..."   không bắt buộc, khớp thì được cộng điểm (boost)
+// Bài nổi tiếng có hàng trăm recording cùng điểm 100 (bản live, remaster...),
+// boost theo album + thời lượng giúp bản đúng lên đầu thay vì lấy ngẫu nhiên
+function buildRecordingQuery(
+  input: RecordingSearchInput
+): string {
 
-  // Chỉ thêm Artist khi biết nghệ sĩ
-  if (hasKnownArtist(artist)) {
-    query += ` AND artist:"${artist.trim()}"`
+  const clauses = [
+    `+recording:"${escapePhrase(normalizeTitle(input.title))}"`
+  ]
+
+  // Chỉ lọc theo Artist khi biết nghệ sĩ
+  if (hasKnownArtist(input.artist)) {
+    clauses.push(`+artist:"${escapePhrase(input.artist.trim())}"`)
   }
 
+  if (hasKnownArtist(input.album)) {
+    clauses.push(`release:"${escapePhrase(input.album.trim())}"`)
+  }
+
+  if (input.duration !== null && input.duration > 0) {
+    const min = Math.max(0, Math.round((input.duration - DURATION_BOOST_WINDOW) * 1000))
+    const max = Math.round((input.duration + DURATION_BOOST_WINDOW) * 1000)
+
+    clauses.push(`dur:[${min} TO ${max}]`)
+  }
+
+  return clauses.join(' ')
+}
+
+// Tìm nhiều Recording trên MusicBrainz
+async function searchRecordingCandidates(
+  input: RecordingSearchInput,
+  limit: number
+): Promise<MBRecordingItem[]> {
+
   const url = new URL(
-    'https://musicbrainz.org/ws/2/release-group'
+    'https://musicbrainz.org/ws/2/recording'
   )
+
+  const query = buildRecordingQuery(input)
 
   url.searchParams.set('query', query)
   url.searchParams.set('fmt', 'json')
-  url.searchParams.set('limit', '5')
+  url.searchParams.set('limit', String(limit))
 
-  return withRateLimit(async () => {
+  console.log('MusicBrainz query:', query)
 
-    const response = await fetch(url, {
-      headers: {
-        'User-Agent': USER_AGENT
-      }
-    })
+  const response = await musicBrainzFetch(url)
 
-    if (!response.ok) {
-      throw new Error(
-        `MusicBrainz Release Group error: ${response.status}`
-      )
-    }
-
-    const data = await response.json() as MusicBrainzResponse
-
-    const results = data['release-groups'] ?? []
-
-    console.log(
-      'Release Groups found:',
-      data.count ?? results.length
+  if (!response.ok) {
+    throw new Error(
+      `MusicBrainz Recording error: ${response.status}`
     )
-
-    // Chọn kết quả có điểm phù hợp cao nhất
-    const bestMatch = results
-      .filter((item) => item.score >= 80)
-      .sort((a, b) => b.score - a.score)[0]
-
-    return bestMatch?.id ?? null
-  })
-}
-
-// ========================================
-// 6. GET COVER ART
-// ========================================
-
-// Lấy ảnh bìa từ Cover Art Archive
-async function getCoverArt(
-  releaseGroupId: string
-): Promise<string | null> {
-
-  const url =
-    `https://coverartarchive.org/release-group/${releaseGroupId}/front-500`
-
-  const response = await fetch(url, {
-    method: 'HEAD',
-    redirect: 'manual'
-  })
-
-  // Cover Art Archive trả về 307 khi tìm thấy ảnh
-  if (response.status === 307) {
-    return response.headers.get('location')
   }
 
-  return null
+  const data =
+    await response.json() as MBRecordingSearchResponse
+
+  const recordings = data.recordings ?? []
+
+  console.log(
+    'MusicBrainz returned:',
+    recordings.length,
+    'of',
+    data.count ?? recordings.length
+  )
+
+  return recordings
 }
 
 // ========================================
-// 7. SEARCH ONLINE ARTWORK
+// 6. PICK BEST RELEASE
 // ========================================
 
-// Hàm tìm Artwork theo Title và Artist
-export async function searchOnlineArtwork(
-  title: string,
-  artist: string
+// Loại release-group nên ưu tiên lấy ảnh bìa
+const PREFERRED_PRIMARY_TYPES = new Set([
+  'Album',
+  'Single',
+  'EP'
+])
+
+// Một recording có thể nằm trong nhiều release (album gốc, compilation, live...)
+// Ưu tiên: trùng tên album trong tag → Official → Album/Single/EP → không phải compilation/live
+function pickRelease(
+  releases: MBReleaseItem[],
+  preferredAlbum: string
+): MBReleaseItem | undefined {
+
+  // File đã có tag album thì lấy đúng release đó
+  const sameAlbum = releases.find((release) =>
+    isSameText(release.title, preferredAlbum)
+  )
+
+  if (sameAlbum) {
+    return sameAlbum
+  }
+
+  const official = releases.filter(
+    (release) => release.status === 'Official'
+  )
+
+  const pool = official.length > 0
+    ? official
+    : releases
+
+  const isOriginalRelease = (release: MBReleaseItem): boolean => {
+    const group = release['release-group']
+
+    return (
+      PREFERRED_PRIMARY_TYPES.has(group?.['primary-type'] ?? '') &&
+      (group?.['secondary-types']?.length ?? 0) === 0
+    )
+  }
+
+  return pool.find(isOriginalRelease) ?? pool[0]
+}
+
+// Ghép tên nghệ sĩ theo đúng cách MusicBrainz hiển thị
+// Ví dụ: "A feat. B" — giống cách Picard ghi tag vào file
+function formatArtistCredit(
+  credits: MBArtistCredit[] | undefined
+): string {
+
+  if (!credits || credits.length === 0) {
+    return 'Unknown'
+  }
+
+  const artist = credits
+    .map((credit) =>
+      (credit.name ?? credit.artist?.name ?? '') +
+      (credit.joinphrase ?? '')
+    )
+    .join('')
+    .trim()
+
+  return artist || 'Unknown'
+}
+
+// ========================================
+// 7. FIND ARTWORK CANDIDATES
+// ========================================
+
+// Hàm chính: Tìm các ứng viên Artwork
+// KHÔNG cắt bớt theo điểm MusicBrainz: điểm Lucene hay hoà nhau ở 100,
+// và xếp "Yesterday Yesterday" cao hơn "Yesterday". Để artworkMatchingService xếp hạng.
+export async function findArtworkCandidates(
+  input: RecordingSearchInput
+): Promise<ArtworkCandidate[]> {
+
+  if (!input.title.trim()) {
+    return []
+  }
+
+  // 1. Không biết nghệ sĩ thì kết quả loãng hơn nhiều → lấy rộng hơn
+  const limit = hasKnownArtist(input.artist)
+    ? 25
+    : 50
+
+  const recordings = await searchRecordingCandidates(
+    input,
+    limit
+  )
+
+  // 2. Chuyển thành ứng viên Artwork
+  return recordings.map((recording) => {
+
+    const release = pickRelease(
+      recording.releases ?? [],
+      input.album
+    )
+
+    return {
+      id: recording.id,
+
+      title: recording.title,
+
+      artist: formatArtistCredit(
+        recording['artist-credit']
+      ),
+
+      album: release?.title ?? 'Unknown',
+
+      // MusicBrainz dùng milliseconds
+      // Chuyển sang seconds
+      duration: recording.length
+        ? recording.length / 1000
+        : null,
+
+      releaseId: release?.id ?? null,
+
+      releaseGroupId: release?.['release-group']?.id ?? null
+    }
+  })
+}
+
+// ========================================
+// 8. DOWNLOAD IMAGE
+// ========================================
+
+// Tải ảnh ở main process và chuyển thành Data URL
+// Renderer bị CSP chặn ảnh https, nên KHÔNG trả URL gốc về renderer
+async function fetchImageAsDataUrl(
+  url: string
 ): Promise<string | null> {
 
   try {
 
-    if (!title.trim()) {
+    const response = await fetch(url, {
+      headers: {
+        'User-Agent': USER_AGENT
+      },
+      signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS)
+    })
+
+    // 404 nghĩa là release không có ảnh — không phải lỗi
+    if (!response.ok) {
       return null
     }
 
-    // Tìm Release Group
-    const releaseGroupId = await searchReleaseGroup(
-      title,
-      artist
+    const contentType = (response.headers.get('content-type') ?? '')
+      .split(';')[0]
+      .trim()
+      .toLowerCase()
+
+    if (!ALLOWED_IMAGE_TYPES.has(contentType)) {
+      return null
+    }
+
+    const declaredSize = Number(
+      response.headers.get('content-length')
     )
 
-    if (!releaseGroupId) {
-      console.log('No matching Release Group found')
+    if (declaredSize > MAX_IMAGE_BYTES) {
       return null
     }
 
-    // Lấy ảnh bìa
-    const artworkUrl = await getCoverArt(releaseGroupId)
+    const buffer = Buffer.from(
+      await response.arrayBuffer()
+    )
 
-    if (!artworkUrl) {
-      console.log('No Cover Art found')
+    if (
+      buffer.byteLength === 0 ||
+      buffer.byteLength > MAX_IMAGE_BYTES
+    ) {
+      return null
     }
 
-    return artworkUrl
+    return `data:${contentType};base64,${buffer.toString('base64')}`
 
   } catch (error) {
 
     console.error(
-      'Online artwork search failed:',
+      'Artwork download failed:',
+      url,
       error
     )
 
@@ -259,205 +482,32 @@ export async function searchOnlineArtwork(
 }
 
 // ========================================
-// 8. SEARCH RECORDING CANDIDATES
+// 9. GET COVER ART
 // ========================================
 
-// Tìm nhiều Recording trên MusicBrainz
-async function searchRecordingCandidates(
-  title: string,
-  artist: string,
-  limit = 10
-): Promise<MBRecordingItem[]> {
+// Lấy ảnh bìa từ Cover Art Archive
+// Thử ảnh của release trước, không có thì lấy ảnh đại diện của release-group
+export async function fetchCoverArt(
+  candidate: Pick<ArtworkCandidate, 'releaseId' | 'releaseGroupId'>
+): Promise<string | null> {
 
-  return withRateLimit(async () => {
+  if (candidate.releaseId) {
 
-    const url = new URL(
-      'https://musicbrainz.org/ws/2/recording'
+    const releaseArtwork = await fetchImageAsDataUrl(
+      `https://coverartarchive.org/release/${candidate.releaseId}/${COVER_SIZE}`
     )
 
-    // Chuẩn hóa tên bài hát
-    const cleanTitle = normalizeTitle(title)
-
-    // Tạo câu truy vấn
-    let query = `recording:"${cleanTitle}"`
-
-    // Chỉ thêm Artist khi biết nghệ sĩ
-    if (hasKnownArtist(artist)) {
-      query += ` AND artist:"${artist.trim()}"`
-    }
-
-    url.searchParams.set('query', query)
-    url.searchParams.set('fmt', 'json')
-    url.searchParams.set('limit', String(limit))
-
-    console.log('MusicBrainz query:', query)
-
-    const response = await fetch(url, {
-      headers: {
-        'User-Agent': USER_AGENT
-      }
-    })
-
-    if (!response.ok) {
-      throw new Error(
-        `MusicBrainz Recording error: ${response.status}`
-      )
-    }
-
-    const data =
-      await response.json() as MBRecordingSearchResponse
-
-    const recordings = data.recordings ?? []
-
-    console.log(
-      'MusicBrainz total:',
-      data.count ?? recordings.length
-    )
-
-    console.log(
-      'MusicBrainz returned:',
-      recordings.length
-    )
-
-    return recordings
-  })
-}
-
-// ========================================
-// 9. GET RECORDING DETAILS
-// ========================================
-
-// Lấy thông tin chi tiết của một Recording
-async function getRecordingDetails(
-  recordingId: string
-): Promise<MBRecordingDetails> {
-
-  return withRateLimit(async () => {
-
-    const url = new URL(
-      `https://musicbrainz.org/ws/2/recording/${recordingId}`
-    )
-
-    url.searchParams.set(
-      'inc',
-      'releases+artist-credits'
-    )
-
-    url.searchParams.set('fmt', 'json')
-
-    const response = await fetch(url, {
-      headers: {
-        'User-Agent': USER_AGENT
-      }
-    })
-
-    if (!response.ok) {
-      throw new Error(
-        `Recording lookup error: ${response.status}`
-      )
-    }
-
-    return await response.json() as MBRecordingDetails
-  })
-}
-
-// ========================================
-// 10. FIND ARTWORK CANDIDATES
-// ========================================
-
-// Hàm chính: Tìm các ứng viên Artwork
-export async function findArtworkCandidates(
-  title: string,
-  artist: string
-): Promise<ArtworkCandidate[]> {
-
-  if (!title.trim()) {
-    return []
-  }
-
-  console.log('========== MUSICBRAINZ SEARCH ==========')
-  console.log('Title:', title)
-  console.log('Artist:', artist)
-
-  // 1. Tìm tối đa 10 Recording
-  const recordings = await searchRecordingCandidates(
-    title,
-    artist,
-    10
-  )
-
-  console.log(
-    'Recording candidates:',
-    recordings.length
-  )
-
-  // 2. Sắp xếp theo điểm MusicBrainz
-  // Chỉ lấy tối đa 5 kết quả tốt nhất
-  const topRecordings = recordings
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 5)
-
-  const candidates: ArtworkCandidate[] = []
-
-  // 3. Lấy thông tin từng Recording
-  for (const recording of topRecordings) {
-
-    try {
-
-      const details = await getRecordingDetails(
-        recording.id
-      )
-
-      // Lấy bản phát hành đầu tiên
-      const release = details.releases?.[0]
-
-      // Ghép tên nghệ sĩ
-      const recordingArtist =
-        recording['artist-credit']
-          ?.map((credit) =>
-            credit.name ?? credit.artist?.name ?? ''
-          )
-          .filter(Boolean)
-          .join(', ') ?? 'Unknown'
-
-      // 4. Tạo ứng viên Artwork
-      candidates.push({
-
-        id: recording.id,
-
-        title: recording.title,
-
-        artist: recordingArtist,
-
-        album: release?.title ?? 'Unknown',
-
-        // MusicBrainz dùng milliseconds
-        // Chuyển sang seconds
-        duration: recording.length
-          ? recording.length / 1000
-          : null,
-
-        releaseId: release?.id ?? null,
-
-        // Sẽ lấy Artwork ở bước tiếp theo
-        artworkUrl: null
-      })
-
-    } catch (error) {
-
-      console.error(
-        `Cannot load recording ${recording.id}:`,
-        error
-      )
+    if (releaseArtwork) {
+      return releaseArtwork
     }
   }
 
-  console.log(
-    'Final artwork candidates:',
-    candidates.length
-  )
+  if (candidate.releaseGroupId) {
 
-  console.log('========================================')
+    return await fetchImageAsDataUrl(
+      `https://coverartarchive.org/release-group/${candidate.releaseGroupId}/${COVER_SIZE}`
+    )
+  }
 
-  return candidates
+  return null
 }

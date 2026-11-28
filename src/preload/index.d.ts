@@ -1,14 +1,4 @@
-interface SongMetadata {
-  filePath: string
-  fileName: string
-  title: string
-  artist: string
-  album: string
-  duration: number | null
-  format: string
-  artworkDataUrl: string | null
-  artworkSource: 'embedded' | 'online' | 'none'
-}
+import type { ArtworkLookupResult, SongMetadata } from '../shared/types'
 
 interface SAOApi {
   system: {
@@ -19,10 +9,7 @@ interface SAOApi {
     openFiles: () => Promise<string[]>
     getMetadata: (filePath: string) => Promise<SongMetadata>
     getAudioSource: (filePath: string) => Promise<string>
-    searchOnlineArtwork: (
-      title: string,
-      artist: string
-    ) => Promise<string | null>
+    matchArtwork: (filePath: string) => Promise<ArtworkLookupResult>
   }
 }
 

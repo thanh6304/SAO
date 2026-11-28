@@ -23,7 +23,7 @@ import icon from '../../resources/icon.png?asset'
 // Services
 import { getSongMetadata } from './services/metadataService'
 
-import { searchOnlineArtwork } from './services/onlineArtworkService'
+import { lookupArtwork } from './services/artworkLookupService'
 
 const supportedAudioExtensions = new Set([
   '.mp3', '.wav', '.flac', '.aac', '.m4a', '.ogg'
@@ -196,8 +196,8 @@ app.whenReady().then(() => {
     optimizer.watchWindowShortcuts(window)
 
     if (is.dev) {
-      window.webContents.on('console-message', (_, level, message, line, sourceId) => {
-        console.log(`Renderer console [${level}] ${sourceId}:${line} ${message}`)
+      window.webContents.on('console-message', (event) => {
+        console.log(`Renderer console [${event.level}] ${event.sourceId}:${event.lineNumber} ${event.message}`)
       })
     }
   })
@@ -274,14 +274,10 @@ app.whenReady().then(() => {
     'music:get-metadata',
     async (_, filePath: string) => {
 
-      if (
-        typeof filePath !== 'string' ||
-        !filePath.trim()
-      ) {
-        throw new Error('Invalid music file path')
-      }
+      // Chỉ đọc file đã được người dùng chọn qua dialog
+      const authorizedPath = await getAuthorizedAudioPath(filePath)
 
-      return await getSongMetadata(filePath)
+      return await getSongMetadata(authorizedPath)
     }
   )
 
@@ -297,22 +293,21 @@ app.whenReady().then(() => {
 
 
   // ========================================
-  // IPC: SEARCH ONLINE ARTWORK
+  // IPC: MATCH ONLINE ARTWORK
   // ========================================
 
   ipcMain.handle(
-    'music:search-online-artwork',
-    async (_, title: string, artist: string) => {
+    'music:match-artwork',
+    async (_, filePath: string) => {
 
-      if (
-        typeof title !== 'string' ||
-        !title.trim() ||
-        typeof artist !== 'string'
-      ) {
-        throw new Error('Invalid artwork search parameters')
-      }
+      // 1. Chỉ tìm ảnh cho file đã được cấp quyền
+      const authorizedPath = await getAuthorizedAudioPath(filePath)
 
-      return await searchOnlineArtwork(title, artist)
+      // 2. Đọc lại metadata ở main — không tin dữ liệu renderer gửi lên
+      const song = await getSongMetadata(authorizedPath)
+
+      // 3. MusicBrainz → chấm điểm → tải ảnh
+      return await lookupArtwork(song)
     }
   )
 

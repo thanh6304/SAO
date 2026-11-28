@@ -1,0 +1,57 @@
+
+// ========================================
+// SHARED TYPES
+// Dùng chung cho main, preload và renderer.
+// Chỉ chứa type — không import runtime code vào đây.
+// ========================================
+
+// ========================================
+// 1. SONG METADATA
+// ========================================
+
+// Nguồn gốc của ảnh bìa đang hiển thị
+export type ArtworkSource = 'embedded' | 'online' | 'none'
+
+// Thông tin bài hát đọc từ file nhạc
+export interface SongMetadata {
+  filePath: string
+  fileName: string
+  title: string
+  artist: string
+  album: string
+  duration: number | null
+  format: string
+
+  artworkDataUrl: string | null
+  artworkSource: ArtworkSource
+}
+
+// ========================================
+// 2. ARTWORK LOOKUP
+// ========================================
+
+// Mức độ tin cậy khi so khớp bài hát với MusicBrainz
+export type ArtworkConfidence = 'high' | 'medium' | 'low'
+
+// Một lựa chọn ảnh bìa đã tải sẵn ảnh, sẵn sàng hiển thị
+export interface ArtworkOption {
+  id: string
+  title: string
+  artist: string
+  album: string
+  duration: number | null
+
+  score: number
+  confidence: ArtworkConfidence
+
+  artworkDataUrl: string
+}
+
+// Kết quả tìm ảnh bìa trả về cho renderer
+// - matched:   chắc chắn, dùng luôn
+// - multiple:  nhiều khả năng, người dùng tự chọn
+// - not-found: không có kết quả đủ tin cậy
+export type ArtworkLookupResult =
+  | { status: 'matched'; option: ArtworkOption }
+  | { status: 'multiple'; options: ArtworkOption[] }
+  | { status: 'not-found' }

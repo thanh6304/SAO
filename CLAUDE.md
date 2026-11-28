@@ -54,8 +54,11 @@ src/
 │   ├── index.ts                 # window, custom protocol, toàn bộ ipcMain.handle
 │   └── services/
 │       ├── metadataService.ts         # đọc tag + ảnh nhúng qua music-metadata
-│       ├── onlineArtworkService.ts    # MusicBrainz + Cover Art Archive + rate limit
-│       └── artworkMatchingService.ts  # chấm điểm & chọn candidate (pure functions)
+│       ├── onlineArtworkService.ts    # MusicBrainz + Cover Art Archive: HTTP, rate limit, tải ảnh
+│       ├── artworkMatchingService.ts  # chấm điểm & chọn candidate (pure functions)
+│       └── artworkLookupService.ts    # điều phối: tìm → chấm điểm → tải ảnh → ArtworkLookupResult
+├── shared/
+│   └── types.ts                 # type dùng chung main/preload/renderer — CHỈ type, không runtime
 ├── preload/
 │   ├── index.ts                 # contextBridge: expose window.api
 │   └── index.d.ts               # type của window.api (khai báo global)
@@ -63,10 +66,14 @@ src/
     ├── index.html               # chứa thẻ meta CSP — sửa cẩn thận, xem mục 4
     └── src/
         ├── App.tsx
-        ├── components/
-        ├── services/audioService.ts   # bọc <audio>, tách khỏi React
+        ├── components/ArtworkPicker.tsx  # modal chọn ảnh bìa khi có nhiều kết quả
+        ├── services/audioService.ts      # bọc <audio>, tách khỏi React
+        ├── utils/format.ts
         └── assets/
 ```
+
+Type dùng ở nhiều process (vd. `SongMetadata`, `ArtworkLookupResult`) **phải** nằm ở
+`src/shared/types.ts`. Trước đây `SongMetadata` bị khai báo lặp 3 nơi và đã lệch nhau.
 
 **Quy tắc đặt file:**
 - Logic nghiệp vụ ở main → `src/main/services/<tên>Service.ts`.
@@ -135,63 +142,69 @@ hãy viết tiếp theo đúng nhịp đó:
 
 ---
 
-## 6. Trạng thái hiện tại (cập nhật 2026-11-28)
+## 6. Trạng thái hiện tại (cập nhật 2026-11-28, sau Phase 1)
 
 ### Đã xong và chạy được
 - Custom protocol `sao-audio://` + token + HTTP Range → seek được trên file lớn.
-- Import nhiều file qua dialog, đọc metadata + ảnh nhúng.
-- MusicBrainz client có rate limit nghiêm túc (queue nối tiếp, tối thiểu 1100ms/request).
-- `audioService` singleton: play / pause / resume / seek / volume / mute, pub-sub state.
-- `App.tsx`: list bài, click để play-pause, seek bar, volume, prev/next, tự sang bài kế
-  khi hết bài.
-- `npm run typecheck` sạch.
+- Import nhiều file qua dialog, đọc metadata + ảnh nhúng. Một file hỏng không làm hỏng
+  cả lượt import (`Promise.allSettled`).
+- **Tìm ảnh bìa online có chấm điểm** (Phase 1): IPC `music:match-artwork` →
+  `artworkLookupService` → trả `matched | multiple | not-found`. Bài hiện ngay khi import,
+  ảnh tìm ở nền. `multiple` → nút "Choose artwork" mở `ArtworkPicker`. Lỗi mạng → "Retry".
+- Ảnh online được tải ở main và trả về dạng data URL — CSP giữ nguyên.
+- MusicBrainz client: rate limit 1100ms/request, retry 503 theo `Retry-After`, timeout.
+- `audioService` singleton: play / pause / resume / seek / volume / mute, pub-sub state,
+  `onEnded()` cho auto-next.
+- Mọi IPC nhận `filePath` đều đi qua whitelist (`music:get-metadata` trước đây thì không).
+- `npm run typecheck` sạch, `npm run lint` 0 error.
 
-### Đang làm dở
-- **`artworkMatchingService.ts` viết xong 283 dòng nhưng CHƯA ĐƯỢC GỌI Ở ĐÂU.**
-  Đã có đầy đủ: chấm điểm (title 40đ / artist 30đ / album 20đ / duration 10đ, chuẩn hoá
-  theo số điểm khả dụng), xếp confidence `high|medium|low`, và `selectArtworkMatch` trả
-  `matched | multiple | not-found`. Flow import hiện tại vẫn đi đường cũ
-  (`searchOnlineArtwork`, chỉ tra release-group, không chấm điểm).
-  → Đây là việc cần làm tiếp đầu tiên. Xem Phase 1.
-- `findArtworkCandidates` trả candidate với `artworkUrl: null` — chưa có bước lấy ảnh.
-
-### Bug / nợ kỹ thuật đã xác định
-1. **Test hardcode chạy mỗi lần `npm run dev`** — `findArtworkCandidates('Lilac', 'Unknown')`
-   trong block `if (is.dev)` của `app.whenReady`, tại [src/main/index.ts](src/main/index.ts).
-   Phải xoá.
-2. **Ảnh online bị CSP chặn.** `searchOnlineArtwork` trả URL `https://` của Cover Art
-   Archive rồi gán vào field tên `artworkDataUrl`; CSP chỉ cho `img-src 'self' data:`
-   nên ảnh không hiện. Sửa bằng cách fetch ảnh ở main → base64 → data URL.
-   Không nới CSP.
-3. **Rò rỉ bộ nhớ:** `audioSources` sinh UUID mới mỗi lần phát và không bao giờ xoá;
+### Bug / nợ kỹ thuật còn lại
+1. **Rò rỉ bộ nhớ:** `audioSources` sinh UUID mới mỗi lần phát và không bao giờ xoá;
    `authorizedAudioFiles` cũng chỉ phình lên. Cần revoke token khi đổi bài.
-4. **Không có persistence.** Đóng app là mất toàn bộ library, phải import lại từ đầu.
-5. `App.tsx` 408 dòng, 100% inline style, chưa tách component.
-6. `components/Versions.tsx` là file toàn comment — xoá.
-7. `<title>` trong index.html vẫn là "Electron".
-8. Chưa có test. Chưa phải git repo. README vẫn là README mặc định của scaffold.
+2. **Không có persistence.** Đóng app là mất toàn bộ library, phải import lại từ đầu.
+3. `App.tsx` ~470 dòng, 100% inline style, chưa tách component.
+4. Chưa có test tự động.
+5. **~420 warning Prettier.** Code cũ chưa từng được format, và một phần house style
+   (break mỗi argument một dòng) mâu thuẫn với Prettier. Chưa quyết định: chạy
+   `npm run format` một lần cho cả repo, hay chỉnh rule Prettier. Đừng tự format toàn repo
+   khi chưa có quyết định này.
+6. Bài không có tag artist gần như luôn ra `multiple` — đúng theo thiết kế (không đủ thông
+   tin để tự quyết), nhưng với thư viện tag kém thì người dùng phải chọn tay nhiều.
+7. Cùng một tên bài import nhiều file sẽ gọi MusicBrainz nhiều lần — chưa cache theo query.
+
+### Kiến thức về MusicBrainz / Cover Art Archive (đã kiểm chứng, đừng học lại)
+- Search recording **đã trả kèm** `releases[]` cùng `release-group.id`, `primary-type`,
+  `secondary-types` → không cần gọi lookup từng recording.
+- Bài nổi tiếng có **hàng trăm recording cùng score 100** (live, remaster…), và tập kết quả
+  trả về **thay đổi giữa các lần gọi**. Vì vậy query dùng `+field:` cho điều kiện bắt buộc
+  và `release:"…"` / `dur:[a TO b]` (mili-giây) không dấu `+` để **boost**. Bỏ boost là bản
+  studio thường không lọt vào top 25.
+- Lucene xếp "Yesterday Yesterday" cao hơn "Yesterday" → không được cắt top-N theo score MB
+  trước khi chấm điểm bằng `artworkMatchingService`.
+- Nhiều recording cùng trỏ về một release-group = cùng ảnh bìa. Khi xét "người thắng rõ
+  ràng" và khi hiện picker, gộp theo release-group (`isSameReleaseGroup`).
+- MusicBrainz trả **503 kèm `Retry-After: 1`** khá thường xuyên dù đã giữ 1 req/giây.
+- Cover Art Archive: `/release/{id}/front-500` hoặc `/release-group/{id}/front-500`;
+  `fetch` tự follow redirect; 404 = không có ảnh (không phải lỗi); ảnh ~20–60KB; 1.5–3s.
 
 ---
 
 ## 7. Roadmap
 
-### Phase 0 — Dọn nền
-- [ ] `git init`, commit baseline
-- [ ] Xoá block test MusicBrainz trong `app.whenReady` (Bug #1)
-- [ ] Xoá `components/Versions.tsx`, sửa `<title>` thành "SAO Music Player"
-- [ ] Viết lại README theo đúng dự án
+### Phase 0 — Dọn nền ✅
+- [x] `git init`, commit baseline (+ `.gitattributes` giữ LF)
+- [x] Xoá block test MusicBrainz trong `app.whenReady`
+- [x] Xoá `components/Versions.tsx`, sửa `<title>` thành "SAO Music Player"
+- [x] Viết lại README theo đúng dự án
 
-### Phase 1 — Hoàn thiện artwork matching (ưu tiên cao nhất)
-- [ ] `fetchArtworkAsDataUrl()` trong `onlineArtworkService` — tải ảnh ở main, trả data
-      URL → **fix Bug #2**
-- [ ] Bổ sung bước lấy `artworkUrl` cho từng candidate trong `findArtworkCandidates`
-- [ ] IPC `music:match-artwork(filePath)`: metadata → `findArtworkCandidates` →
-      `selectArtworkMatch`
-      - `matched` → trả luôn data URL
-      - `multiple` → trả danh sách candidate kèm score + confidence để UI chọn
-      - `not-found` → giữ placeholder ♪
-- [ ] UI modal "Chọn ảnh bìa": hiện ảnh, title, artist, album, duration, % khớp
-- [ ] Bỏ `searchOnlineArtwork` cũ sau khi flow mới chạy ổn
+### Phase 1 — Hoàn thiện artwork matching ✅
+- [x] `fetchCoverArt()` — tải ảnh ở main, trả data URL (release → fallback release-group)
+- [x] Candidate lấy `releaseId` + `releaseGroupId` thẳng từ search result
+- [x] IPC `music:match-artwork(filePath)` → `artworkLookupService.lookupArtwork()`
+- [x] UI `ArtworkPicker`: ảnh, album, artist, duration, % khớp, confidence
+- [x] Bỏ `searchOnlineArtwork` / `music:search-online-artwork` cũ
+- [x] Retry 503, timeout, escape `"` trong query, boost album + duration
+- [ ] **Kiểm tra tay trên UI** với thư viện nhạc thật (picker, retry, chọn / từ chối)
 
 ### Phase 2 — Persistence
 - [ ] Lưu library vào `app.getPath('userData')/library.json`
@@ -217,7 +230,7 @@ hãy viết tiếp theo đúng nhịp đó:
 
 ### Phase 5 — Chất lượng & phát hành
 - [ ] Vitest cho `artworkMatchingService` (pure function, chỗ đáng test nhất)
-- [ ] Fix revoke `audioSources` khi đổi bài (Bug #3)
+- [ ] Fix revoke `audioSources` khi đổi bài (Bug #1 mục 6)
 - [ ] Icon + branding thật, sửa `appId` / `productName` trong `electron-builder.yml`
       (đang là `com.electron.app` / `music-app` mặc định)
 - [ ] Test `npm run build:win` ra installer chạy được
@@ -229,7 +242,8 @@ hãy viết tiếp theo đúng nhịp đó:
 ## 8. Definition of done cho mỗi task
 
 1. `npm run typecheck` sạch.
-2. `npm run lint` sạch.
+2. `npm run lint` **0 error**. Warning Prettier hiện chấp nhận được cho tới khi giải quyết
+   Bug #5 mục 6 (house style vs Prettier).
 3. Chạy `npm run dev` và thao tác thật trên UI — không chỉ dựa vào typecheck.
 4. Không phá bất kỳ invariant nào ở mục 4.
 5. Nếu đụng tới một Phase trong Roadmap, tick checklist và cập nhật mục 6.

@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 
+import type { ArtworkLookupResult, SongMetadata } from '../shared/types'
+
 // Custom APIs for renderer
 const api = {
   system: {
@@ -8,24 +10,17 @@ const api = {
   },
 
   music: {
-  openFiles: (): Promise<string[]> =>
-    ipcRenderer.invoke('music:open-files'),
+    openFiles: (): Promise<string[]> =>
+      ipcRenderer.invoke('music:open-files'),
 
-  getMetadata: (filePath: string) =>
-    ipcRenderer.invoke('music:get-metadata', filePath),
+    getMetadata: (filePath: string): Promise<SongMetadata> =>
+      ipcRenderer.invoke('music:get-metadata', filePath),
 
-  getAudioSource: (filePath: string): Promise<string> =>
-    ipcRenderer.invoke('music:get-audio-source', filePath),
+    getAudioSource: (filePath: string): Promise<string> =>
+      ipcRenderer.invoke('music:get-audio-source', filePath),
 
-  searchOnlineArtwork: (
-  title: string,
-  artist: string
-  ): Promise<string | null> =>
-  ipcRenderer.invoke(
-    'music:search-online-artwork',
-    title,
-    artist
-  ) 
+    matchArtwork: (filePath: string): Promise<ArtworkLookupResult> =>
+      ipcRenderer.invoke('music:match-artwork', filePath)
   }
 }
 
