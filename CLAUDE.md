@@ -99,6 +99,18 @@ src/
         ├── utils/library.ts         # tìm kiếm (bỏ dấu), sắp xếp, gom album / nghệ sĩ — HÀM THUẦN
         └── assets/main.css          # theme SAO — mọi màu là CSS variable trong :root
 
+**Quy tắc hiệu năng (đã đo với 5.000 bài — giữ nguyên các điều này):**
+- Ảnh bìa gửi sang giao diện bằng URL `sao-artwork://art/<sha1>.<ext>`, KHÔNG base64. Base64 làm
+  `library:get` nặng 193 MB / 5.000 bài.
+- `SongList` là danh sách ảo: chỉ vẽ dòng nhìn thấy. Dòng cao CỐ ĐỊNH 60px (`ROW_HEIGHT` trong
+  SongList.tsx phải khớp `.song-row { height }` trong main.css).
+- Tìm kiếm: chuỗi đã bỏ dấu được cache theo object bài (`searchTextOf`); ô tìm kiếm dùng
+  `useDeferredValue`.
+- Kiểm tra file thư viện: MỘT lần stat mỗi file (`checkLibraryFiles`), dùng chung cho cấp quyền phát
+  và phát hiện file bị sửa. Không thêm realpath / stat lặp lại cho từng file.
+- Đo lại sau khi sửa phần liên quan: `npx electron-vite build && node tests/perf/big-library.cjs 5000 500`
+  (mốc hiện tại: thấy danh sách ~0,8 s, gõ tìm kiếm < 10 ms, cuộn ~60 fps, heap giao diện ~16 MB).
+
 **Quy tắc renderer:**
 - Component không gọi `window.api` trực tiếp — đi qua hook (`useLibrary`, `usePlayer`).
 - **Ngữ cảnh phát**: view nào hiển thị danh sách thì truyền danh sách đó khi phát
@@ -114,6 +126,10 @@ src/
   (ngoại lệ: giá trị động như `--fill` của slider, kích thước ảnh).
 - Lỗi người dùng cần biết → `notify()` (toast), không chỉ `console.error`.
 ```
+
+Test: `tests/unit/` (Vitest, hàm thuần + service của main với electron được mock),
+`tests/e2e/` (app Electron thật + nhạc mẫu tự sinh — xem tests/e2e/README.md),
+`tests/perf/big-library.cjs` (đo hiệu năng với thư viện lớn giả lập).
 
 Type dùng ở nhiều process (vd. `SongMetadata`, `ArtworkLookupResult`) **phải** nằm ở
 `src/shared/types.ts`. Trước đây `SongMetadata` bị khai báo lặp 3 nơi và đã lệch nhau.
@@ -158,6 +174,8 @@ Các bất biến (invariant) phải giữ:
 - **Kéo thả**: preload nhận object `File` thật và tự lấy đường dẫn bằng `webUtils.getPathForFile`.
   Trang không tự tạo được `File` trỏ tới ổ đĩa → đường dẫn vẫn là lựa chọn thật của người dùng.
   Đừng đổi API này sang nhận chuỗi đường dẫn từ trang.
+- Protocol `sao-artwork://` chỉ phục vụ file đúng dạng `<sha1>.<ext>` trong `userData/artwork`
+  (`resolveArtworkRequest`, có test path traversal). CSP chỉ thêm scheme nội bộ này, không mở https.
 - `will-navigate` bị chặn: thả file vào cửa sổ / trang tự đổi `location` không rời được app.
 - **Main sở hữu thư viện.** Renderer không bao giờ gửi danh sách bài / đường dẫn mới lên để
   lưu — chỉ gọi `library:import` (main mở dialog) hoặc thao tác trên bài đã có
@@ -261,9 +279,7 @@ import-m3u`, `liked:set`, `stats:get | record-play | clear-recent`,
    quyền + token.
 2. libraryService / playbackStateService có code ghi file riêng, viết trước `jsonStore` — nên
    chuyển sang `jsonStore` khi đụng tới.
-3. Toàn bộ ảnh bìa được gửi sang renderer dạng base64 lúc mở app. Ổn với vài trăm bài; với
-   thư viện hàng nghìn bài nên chuyển sang custom protocol `sao-artwork://<hash>`
-   (thêm vào `img-src` của CSP — đây là scheme nội bộ, không phải nới cho https).
+3. ~~Ảnh bìa gửi dạng base64~~ — đã chuyển sang `sao-artwork://` (Phase 7).
 4. ~~`App.tsx` 600 dòng inline style~~ — đã tách ở Phase 3.
 5. Bài đã import trước Phase 3 vẫn giữ title có đuôi file (vd. `Lilac.mp3`) khi file không có
    tag title. Bài import mới thì đã bỏ đuôi. Sẽ hết khi có "làm mới metadata" (Phase 5).
@@ -289,6 +305,14 @@ thành ký tự xuống dòng. Hậu quả: regex sai lặng lẽ, ký tự vô 
 - Sau khi ghi file có nhiều dấu gạch ngược: kiểm tra lại bằng Grep, đừng tin nội dung đã gửi.
 - `npm run lint` bắt được ký tự lạ (no-irregular-whitespace) — luôn chạy.
 - Script dài: viết ra file bằng Write tool rồi chạy, thay vì nhồi vào `node -e`.
+
+### Windows: chữ hoa / thường của ổ đĩa (đã gặp ở Phase 7)
+
+VS Code và Git Bash báo thư mục là `e:` (thường), PowerShell báo `E:`. Vitest khi đó nạp chính nó HAI
+lần và mọi test lỗi "Cannot read properties of undefined (reading 'config')". `npm test` chạy qua
+`scripts/vitest.mjs` để chuẩn hoá — đừng gọi thẳng `vitest`.
+
+- NTFS giới hạn 1023 hard link mỗi file (đã vấp khi tạo thư viện giả lập 5.000 bài).
 
 ### Kiểm thử tự động UI (đã dùng ở Phase 3–6)
 
@@ -420,11 +444,12 @@ Nền móng cho mọi phase sau: các view Album / Artist / Playlist cần có c
 
 ### Phase 7 — Chất lượng & phát hành
 
-- [ ] Vitest cho `artworkMatchingService` và `libraryService` (đã có kịch bản test tạm,
-      chuyển vào repo)
+- [x] Vitest: 93 unit test (`npm test`) — queue, tìm kiếm / sắp xếp, lượt nghe, M3U, libraryService,
+      playlist / stats, chấm điểm ảnh bìa, quét thư mục, trạng thái phát, protocol ảnh
+- [x] E2E trong repo: 68 kiểm tra trên app thật, nhạc mẫu tự sinh (`npm run test:e2e`)
 - [x] Fix revoke `audioSources` khi đổi bài
-- [ ] Hiệu năng thư viện lớn: virtualized list, ảnh bìa qua protocol `sao-artwork://`
-      thay vì base64 (Bug #2 mục 6)
+- [x] Hiệu năng thư viện lớn: danh sách ảo, ảnh bìa qua `sao-artwork://`, cache tìm kiếm, một lần
+      stat mỗi file (5.000 bài: 3,9 s → 0,8 s; 193 MB → 2,2 MB; cuộn 35 → 60 fps)
 - [ ] Kiểm chứng codec: m4a ALAC, các file lỗi / codec lạ
 - [ ] Icon + branding thật, sửa `appId` / `productName` trong `electron-builder.yml`
       (đang là `com.electron.app` / `music-app` mặc định)
