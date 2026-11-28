@@ -418,7 +418,7 @@ reject-artwork | choose-artwork`, `library:import-progress` (main → renderer),
   `settings:get | set`, `system:open-data-folder`, `library:sync | locate`, `folders:get | add | remove`,
   `files:take-opened`, `library:changed` + `files:opened` (main → renderer), `lyrics:get`, `data:choose | reset`,
   `links:add | set-duration | open`, `library:edit-songs`, `window:set-mini`, `sync:get-config | connect |
-  disconnect | choose-folder | run | cancel` + `sync:progress`,
+disconnect | choose-folder | run | cancel` + `sync:progress`,
   `playlists:get | create | rename | delete | add-songs | remove-song | move-song | export-m3u |
 import-m3u`, `liked:set`, `stats:get | record-play | clear-recent`,
   `music:get-audio-source | match-artwork`, `playback:get | save` (invoke),
