@@ -577,6 +577,7 @@ function App({ initialSettings }: AppProps): React.JSX.Element {
             songCount={library.songs.length}
             onAddFolder={library.addWatchedFolder}
             onRescan={library.syncFolders}
+            onDownloaded={library.addImported}
             notify={notify}
           />
         )

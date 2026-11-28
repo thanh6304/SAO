@@ -346,3 +346,43 @@ export interface SongEdit {
   artist?: string
   album?: string
 }
+
+// ========================================
+// ONLINE SYNC (Phase 15)
+// ========================================
+
+// Cấu hình hiện cho giao diện — KHÔNG BAO GIỜ chứa khoá bí mật
+export interface SyncConfigView {
+  configured: boolean
+  endpoint: string
+  bucket: string
+  keyId: string
+  folder: string
+}
+
+export interface SyncProgress {
+  phase: 'checking' | 'uploading' | 'downloading'
+  done: number
+  total: number
+  name: string
+
+  // Tiến độ của file đang chuyển
+  bytes?: number
+  size?: number
+}
+
+export interface SyncReport {
+  uploaded: number
+  downloaded: number
+  failed: string[]
+
+  // Tổng trên kho sau khi đồng bộ
+  remoteSongs: number
+  remoteBytes: number
+}
+
+export type SyncConnectResult = 'ok' | 'invalid' | 'denied' | 'no-bucket' | 'offline' | 'error'
+
+export type SyncRunResult =
+  | { status: 'done'; report: SyncReport; added: LibrarySong[] }
+  | { status: 'cancelled' | 'busy' | 'not-configured' | 'denied' | 'offline' | 'error' }

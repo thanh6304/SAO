@@ -4,6 +4,10 @@ import type {
   CustomArtworkResult,
   DataMoveResult,
   AddLinkResult,
+  SyncConfigView,
+  SyncConnectResult,
+  SyncProgress,
+  SyncRunResult,
   SongEdit,
   Lyrics,
   LibraryChanges,
@@ -87,6 +91,18 @@ interface SAOApi {
     add: (input: string) => Promise<AddLinkResult>
     setDuration: (filePath: string, duration: number) => Promise<void>
     openExternal: (filePath: string) => Promise<void>
+  }
+
+  sync: {
+    getConfig: () => Promise<SyncConfigView>
+    connect: (
+      input: { endpoint: string; bucket: string; keyId: string; secretKey: string }
+    ) => Promise<SyncConnectResult>
+    disconnect: () => Promise<void>
+    chooseFolder: () => Promise<SyncConfigView>
+    run: () => Promise<SyncRunResult>
+    cancel: () => Promise<void>
+    onProgress: (listener: (progress: SyncProgress) => void) => () => void
   }
 
   lyrics: {

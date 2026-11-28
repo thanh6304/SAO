@@ -2375,3 +2375,15 @@ ul {
   background: var(--accent-soft);
   color: var(--accent);
 }
+
+/* Đồng bộ online */
+.sync__form,
+.sync__progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sync__progress .import-status__bar span {
+  display: block;
+}

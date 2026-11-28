@@ -6,6 +6,10 @@ import type {
   CustomArtworkResult,
   DataMoveResult,
   AddLinkResult,
+  SyncConfigView,
+  SyncConnectResult,
+  SyncProgress,
+  SyncRunResult,
   SongEdit,
   Lyrics,
   LibraryChanges,
@@ -198,6 +202,39 @@ const api = {
 
     openExternal: (filePath: string): Promise<void> =>
       ipcRenderer.invoke('links:open', filePath)
+  },
+
+  // Đồng bộ online. Khoá bí mật chỉ gửi đi, không có hàm nào đọc lại
+  sync: {
+    getConfig: (): Promise<SyncConfigView> =>
+      ipcRenderer.invoke('sync:get-config'),
+
+    connect: (
+      input: { endpoint: string; bucket: string; keyId: string; secretKey: string }
+    ): Promise<SyncConnectResult> =>
+      ipcRenderer.invoke('sync:connect', input),
+
+    disconnect: (): Promise<void> =>
+      ipcRenderer.invoke('sync:disconnect'),
+
+    chooseFolder: (): Promise<SyncConfigView> =>
+      ipcRenderer.invoke('sync:choose-folder'),
+
+    run: (): Promise<SyncRunResult> =>
+      ipcRenderer.invoke('sync:run'),
+
+    cancel: (): Promise<void> =>
+      ipcRenderer.invoke('sync:cancel'),
+
+    onProgress: (listener: (progress: SyncProgress) => void): (() => void) => {
+      const handler = (_: Electron.IpcRendererEvent, progress: SyncProgress): void => listener(progress)
+
+      ipcRenderer.on('sync:progress', handler)
+
+      return () => {
+        ipcRenderer.removeListener('sync:progress', handler)
+      }
+    }
   },
 
   lyrics: {

@@ -61,6 +61,10 @@ function run(scenario, options = {}) {
   // Chuẩn bị thư mục dữ liệu trước khi app đọc nó
   options.beforeStart?.({ fixtures, userData: process.env.SAO_USER_DATA_DIR, tmp: TMP })
 
+  // Bài tải về khi đồng bộ mặc định vào thư mục Music của máy — test KHÔNG được ghi vào đó
+  fs.mkdirSync(path.join(TMP, 'MusicHome'), { recursive: true })
+  app.setPath('music', path.join(TMP, 'MusicHome'))
+
   require(APP_MAIN)
 
   // Mở file bằng một TIẾN TRÌNH THỨ HAI thật (như Explorer). Nó không giành được khoá → tự thoát.

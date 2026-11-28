@@ -57,6 +57,8 @@ import type {
   CustomArtworkResult,
   DataMoveResult,
   AddLinkResult,
+  SyncConnectResult,
+  SyncRunResult,
   LibraryChanges,
   Lyrics,
   PlayerStatus,
@@ -94,6 +96,16 @@ import { createFolderWatcher } from './services/folderWatcher'
 import { syncLibrary } from './services/librarySyncService'
 import { extractAudioArgs } from './services/openFilesService'
 import { createFileStream, parseByteRange } from './services/mediaStream'
+import { getText, S3Error } from './services/s3Client'
+import {
+  getSyncConfigView,
+  getSyncTarget,
+  parseSyncInput,
+  removeSyncTarget,
+  saveSyncFolder,
+  saveSyncTarget
+} from './services/syncConfigService'
+import { MANIFEST_KEY, parseManifest, runSync } from './services/syncService'
 import { enterMini, isMini, leaveMini, normalBoundsWhileMini, resetMini } from './services/miniWindowService'
 import { getWindowState, saveWindowState } from './services/windowStateService'
 import { APP_REFERER, lookupVideo, PLAYER_CSP, PLAYER_PAGE, PLAYER_SCHEME } from './services/youtubeService'
@@ -621,6 +633,28 @@ function handleBlur(window: BrowserWindow): void {
 
     if (getSettings().miniOnBlur && lastStatus?.linkPlaying) setMini(window, true)
   }, BLUR_SETTLE_MS)
+}
+
+// ========================================
+// ĐỒNG BỘ ONLINE
+// ========================================
+
+// Một lượt đồng bộ tại một thời điểm
+let syncRun: AbortController | null = null
+
+// Gửi tiến độ tối đa vài lần mỗi giây
+const SYNC_PROGRESS_MS = 150
+
+function syncFailure(error: unknown): 'denied' | 'no-bucket' | 'offline' | 'error' {
+  if (error instanceof S3Error) {
+    if (error.status === 401 || error.status === 403) return 'denied'
+
+    return error.message.includes('NoSuchBucket') ? 'no-bucket' : 'error'
+  }
+
+  const code = (error as NodeJS.ErrnoException)?.code ?? ''
+
+  return code.startsWith('E') || (error as Error)?.message === 'Connection timed out' ? 'offline' : 'error'
 }
 
 // ========================================
@@ -1449,6 +1483,98 @@ app.whenReady().then(async () => {
     const window = BrowserWindow.fromWebContents(event.sender)
 
     if (window && typeof mini === 'boolean') setMini(window, mini)
+  })
+
+  // ========================================
+  // IPC: ONLINE SYNC
+  // Khoá bí mật chỉ đi MỘT chiều: giao diện → main. Thư mục tải về chỉ đến từ hộp thoại của main.
+  // ========================================
+
+  ipcMain.handle('sync:get-config', () => getSyncConfigView())
+
+  // Thử kết nối trước, được mới lưu
+  ipcMain.handle('sync:connect', async (_, input: unknown): Promise<SyncConnectResult> => {
+    const target = parseSyncInput(input)
+
+    if (!target) return 'invalid'
+
+    try {
+      const manifest = await getText(target, MANIFEST_KEY)
+
+      if (manifest !== null) parseManifest(manifest)
+
+      await saveSyncTarget(target)
+      return 'ok'
+    } catch (error) {
+      console.error('Cannot connect to storage:', (error as Error).message)
+      return syncFailure(error)
+    }
+  })
+
+  ipcMain.handle('sync:disconnect', async () => {
+    syncRun?.abort()
+    await removeSyncTarget()
+  })
+
+  ipcMain.handle('sync:choose-folder', async (event) => {
+    const window = BrowserWindow.fromWebContents(event.sender)
+    const options: Electron.OpenDialogOptions = {
+      title: systemText().chooseSyncFolder,
+      properties: ['openDirectory', 'createDirectory']
+    }
+    const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options)
+
+    if (!result.canceled && result.filePaths[0]) await saveSyncFolder(result.filePaths[0])
+
+    return getSyncConfigView()
+  })
+
+  ipcMain.handle('sync:cancel', () => {
+    syncRun?.abort()
+  })
+
+  ipcMain.handle('sync:run', async (event): Promise<SyncRunResult> => {
+    if (syncRun) return { status: 'busy' }
+
+    const controller = new AbortController()
+    syncRun = controller
+
+    try {
+      const target = await getSyncTarget()
+
+      if (!target) return { status: 'not-configured' }
+
+      let lastSent = 0
+      const { added, ...report } = await runSync(target, target.folder, {
+        authorize: authorizeAudioFile,
+        lookupVideo,
+        lock: withLibraryLock,
+        signal: controller.signal,
+        onProgress: (progress) => {
+          const now = Date.now()
+
+          if (now - lastSent < SYNC_PROGRESS_MS || event.sender.isDestroyed()) return
+
+          lastSent = now
+          event.sender.send('sync:progress', progress)
+        }
+      })
+
+      return {
+        status: 'done',
+        report,
+        added: await toLibrarySongs(added, (filePath) => !missingFiles.has(filePath))
+      }
+    } catch (error) {
+      if (controller.signal.aborted) return { status: 'cancelled' }
+
+      console.error('Sync failed:', (error as Error).message)
+      const failure = syncFailure(error)
+
+      return { status: failure === 'no-bucket' ? 'error' : failure }
+    } finally {
+      syncRun = null
+    }
   })
 
   // ========================================

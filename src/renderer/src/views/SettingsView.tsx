@@ -1,12 +1,14 @@
 import DataSection from '../components/DataSection'
 import PageHeader from '../components/PageHeader'
 import PlaybackSection from '../components/PlaybackSection'
+import SyncSection from '../components/SyncSection'
 import WindowSection from '../components/WindowSection'
 import WatchedFoldersSection from '../components/WatchedFoldersSection'
 import type { Settings } from '../hooks/useSettings'
 import { SHORTCUTS } from '../hooks/useKeyboardShortcuts'
 import { useT } from '../hooks/useT'
 import type { Notify } from '../types'
+import type { LibrarySong } from '../../../shared/types'
 import { LANGUAGES, messagesFor, isLanguageSetting } from '../../../shared/i18n'
 
 // ========================================
@@ -22,10 +24,13 @@ interface SettingsViewProps {
   songCount: number
   onAddFolder: () => Promise<void>
   onRescan: () => Promise<void>
+  onDownloaded: (songs: LibrarySong[]) => void
   notify: Notify
 }
 
-function SettingsView({ settings, songCount, onAddFolder, onRescan, notify }: SettingsViewProps): React.JSX.Element {
+function SettingsView(
+  { settings, songCount, onAddFolder, onRescan, onDownloaded, notify }: SettingsViewProps
+): React.JSX.Element {
   const t = useT()
   const { info, update } = settings
 
@@ -120,6 +125,8 @@ function SettingsView({ settings, songCount, onAddFolder, onRescan, notify }: Se
             </tbody>
           </table>
         </section>
+
+        <SyncSection notify={notify} onDownloaded={onDownloaded} />
 
         {/* 4. Dữ liệu */}
         <DataSection settings={settings} notify={notify} />

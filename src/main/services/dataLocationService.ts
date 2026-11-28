@@ -20,7 +20,7 @@ import { isInside, pathKey } from './pathUtils'
 
 // Mọi thứ app lưu
 export const DATA_ITEMS = [
-  'library.json', 'artwork', 'playlists.json', 'stats.json', 'playback.json', 'settings.json', 'folders.json'
+  'library.json', 'artwork', 'playlists.json', 'stats.json', 'playback.json', 'settings.json', 'folders.json', 'sync-index.json'
 ]
 
 // Đánh dấu "thư mục này là kho dữ liệu SAO"

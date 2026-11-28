@@ -74,6 +74,10 @@ src/
 │       ├── playlistService.ts         # playlists.json: playlist + Yêu thích
 │       ├── statsService.ts            # stats.json: lịch sử nghe + số lần nghe
 │       ├── m3uService.ts              # đọc / ghi playlist .m3u / .m3u8
+│       ├── s3Client.ts                # GET / PUT object, ký SigV4 bằng node:crypto
+│       ├── syncConfigService.ts       # sync.json: thông tin kho, khoá mã hoá bằng safeStorage
+│       ├── syncService.ts             # một lượt đồng bộ (xem "Quy tắc đồng bộ")
+│       ├── windowStateService.ts      # vị trí + kích thước cửa sổ (theo máy)
 │       ├── youtubeService.ts          # oEmbed + trang trình phát sao-player:// (xem "Quy tắc YouTube")
 │       ├── mediaStream.ts             # đọc file theo luồng + header Range cho sao-audio://
 │       ├── dataLocationService.ts     # nơi lưu dữ liệu: file chỉ đường, chép an toàn — MỌI đường dẫn dữ liệu qua đây
@@ -150,6 +154,17 @@ src/
 - Cân bằng dùng `element.volume` (nền -6 dB), KHÔNG dùng Web Audio: nguồn `sao-audio://` khác origin, cấu hình
   CORS sai thì ra im lặng.
 - Mọi thay đổi hàng đợi đi qua `setQueue` (nó huỷ bài nạp sẵn).
+
+**Quy tắc đồng bộ (Phase 15) — app điện thoại phải theo đúng:**
+- Kho: `sao-library.json` = `{ version: 1, songs: [{ id, fileName, size, title, artist, album, edited, addedAt }] }`;
+  file ở `files/<sha256><đuôi>`. `id` = sha256 nội dung, hoặc `youtube:<videoId>`.
+- Không xoá lan. `sync-index.json` nhớ các id máy này từng có (theo từng kho) → bài đã xoá không tải về lại.
+- Danh sách trên kho KHÔNG tin cậy: `parseManifest` kiểm từng field, `safeFileName`, tải về phải khớp sha256 và
+  đọc được như file nhạc. Không đọc được danh sách → dừng, KHÔNG coi là trống rồi ghi đè.
+- Khoá bí mật: chỉ đi từ giao diện vào main, mã hoá `safeStorage`, không IPC nào trả lại, không ghi log, không
+  bao giờ vào mã nguồn / test dùng khoá thật.
+- Giới hạn đã biết: sửa tên SAU khi đã tải lên không cập nhật sang máy kia; file bị sửa tag đổi mã băm → thành
+  bài mới trên kho; không đồng bộ playlist / yêu thích; chưa xoá được bài trên kho từ app.
 
 **Quy tắc YouTube (Phase 14) — đọc trước khi sửa:**
 - CHỈ dùng oEmbed và trình phát nhúng chính thức. KHÔNG tải video, tách tiếng, chặn / che quảng cáo, lách giới
@@ -327,7 +342,7 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
 
 ---
 
-## 6. Trạng thái hiện tại (cập nhật 2026-11-29, sau Phase 14)
+## 6. Trạng thái hiện tại (cập nhật 2026-11-29, sau Phase 15)
 
 ### Đã xong và chạy được
 
@@ -379,6 +394,10 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
   `playing`; CHƯA đo âm thanh thực ra loa, và MP3 vẫn còn khoảng đệm của bộ mã hoá). Cân bằng ReplayGain
   (tắt / theo bài / theo album), crossfade 0–12 giây, hẹn giờ tắt (15–60 phút hoặc hết bài này).
   Bài import trước Phase 11 được đọc lại tag một lần ở lần mở đầu tiên.
+- **Đồng bộ online** (Phase 15): Cài đặt → Đồng bộ online (Backblaze B2 / S3). Bấm "Đồng bộ ngay" mới chạy; có
+  tiến độ, dừng giữa chừng được. Bài tải về vào `Music/SAO Sync` (đổi được).
+- **Sửa thông tin bài** (một / nhiều bài, chỉ trong thư viện, đọc lại tag không ghi đè), **lọc Nhạc / MV /
+  YouTube**, **nhớ vị trí cửa sổ** (cả cửa sổ mini).
 - **Link YouTube** (Phase 14): Import → "YouTube link…"; thành bài mang tên video (kênh = nghệ sĩ, ảnh thu nhỏ =
   ảnh bìa), nhãn YT, đổi tên / mở trên YouTube bằng chuột phải. Offline thì mờ và bị bỏ qua. Không gapless /
   crossfade / cân bằng, không xuất M3U. Không lấy được video cấm nhúng → lưu link, mở trên YouTube.
@@ -398,7 +417,8 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
 reject-artwork | choose-artwork`, `library:import-progress` (main → renderer),
   `settings:get | set`, `system:open-data-folder`, `library:sync | locate`, `folders:get | add | remove`,
   `files:take-opened`, `library:changed` + `files:opened` (main → renderer), `lyrics:get`, `data:choose | reset`,
-  `links:add | rename | set-duration | open`,
+  `links:add | set-duration | open`, `library:edit-songs`, `window:set-mini`, `sync:get-config | connect |
+  disconnect | choose-folder | run | cancel` + `sync:progress`,
   `playlists:get | create | rename | delete | add-songs | remove-song | move-song | export-m3u |
 import-m3u`, `liked:set`, `stats:get | record-play | clear-recent`,
   `music:get-audio-source | match-artwork`, `playback:get | save` (invoke),
@@ -478,7 +498,8 @@ lần và mọi test lỗi "Cannot read properties of undefined (reading 'config
   tính theo thời gian BÀI nên 30 giây bài ≈ 8 giây thật.
 - File mẫu cắt ngắn giữ header thời lượng của file gốc (292 giây cho ~25 giây âm thanh): tua quá
   phần dữ liệu thật → lỗi code=2. Đó là lỗi của dữ liệu mẫu, không phải của app (đã kiểm chứng).
-- Hiện có: 171 unit test (`npm test`), 266 kiểm tra e2e trong 12 kịch bản (`npm run test:e2e`).
+- Hiện có: 188 unit test (`npm test`), 300 kiểm tra e2e trong 14 kịch bản (`npm run test:e2e`).
+- Harness đặt thư mục `music` vào thư mục tạm: test không được ghi vào Music thật.
 - `npm run dev` chỉ nạp lại giao diện: sửa `src/main` hoặc preload thì phải TẮT và chạy lại (người dùng từng gặp
   "Không lưu được link" vì phiên dev cũ chưa có IPC mới).
 - E2E chạy cửa sổ THẬT: đã gặp vài lần menu tự đóng / kịch bản lỗi ngẫu nhiên, chạy lại thì qua. Chưa tái hiện
@@ -679,15 +700,13 @@ Thiếu tính năng này thì mọi thao tác trên thư viện lớn phải l�
 - [ ] **Kiểm tra tay**: bấm sang VS Code THẬT khi link đang phát; MV hay nghe (video nào bị cấm nhúng thì phải thấy thông báo và nút mở YouTube);
       quảng cáo hiển thị bình thường; nghe được tiếng; thu nhỏ cửa sổ thì tạm dừng; bản cài đặt chạy được
 
-### Phase 15 — Đồng bộ online (desktop)
+### Phase 15 — Đồng bộ online (desktop) ✅ (chưa thử với dịch vụ thật)
 
-Mục đích (người dùng, 2026-11-29): thêm bài ở máy tính hoặc điện thoại thì máy kia thấy và tải về. Cần khoảng
-10 GB miễn phí. Đề xuất Backblaze B2 (API kiểu S3, đổi sang Cloudflare R2 được) — **người dùng CHƯA chốt**.
-
-- [ ] Tải lên / tải về, danh sách bài là một file trong kho (chưa cần database); xoá ở một máy KHÔNG xoá máy kia
-- [ ] Online là phần thêm, không mạng vẫn dùng đủ. Khoá do người dùng nhập trong Cài đặt, mã hoá bằng
-      `safeStorage`, KHÔNG BAO GIỜ nằm trong mã nguồn (kho GitHub công khai)
-- [ ] Chỉ kho riêng của người dùng, không làm chia sẻ công khai (bản quyền)
+- [x] Tải lên / tải về, danh sách bài là một file trong kho; xoá ở một máy KHÔNG xoá máy kia
+- [x] Online là phần thêm; khoá mã hoá bằng `safeStorage`; chỉ kho riêng
+- [x] Sửa thông tin file, lọc theo loại, nhớ vị trí cửa sổ (làm cùng đợt)
+- [ ] **Kiểm tra tay với Backblaze B2 THẬT** (mới thử với kho S3 giả): kết nối bằng khoá giới hạn một kho; đồng bộ
+      hai máy hoặc hai thư mục dữ liệu; file MV lớn; mất mạng giữa chừng
 
 ### Phase 16 — App điện thoại Android
 
