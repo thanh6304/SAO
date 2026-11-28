@@ -331,7 +331,7 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
   kích thước + thời điểm sửa (giữ playlist, lượt nghe, ảnh bìa); file biến mất chỉ ĐÁNH DẤU mất, không xoá
   (có thể ổ đĩa chưa cắm); bài người dùng đã xoá không tự quay lại. "Locate file…" cho bài mất — các bài dời
   cùng thư mục được tìm lại luôn.
-- **Âm thanh** (Phase 11): chuyển bài gần như liền mạch (đo bằng sự kiện trình duyệt: `1 ms giữa `ended` và
+- **Âm thanh** (Phase 11): chuyển bài gần như liền mạch (đo bằng sự kiện trình duyệt: khoảng 1 ms giữa `ended` và
   `playing`; CHƯA đo âm thanh thực ra loa, và MP3 vẫn còn khoảng đệm của bộ mã hoá). Cân bằng ReplayGain
   (tắt / theo bài / theo album), crossfade 0–12 giây, hẹn giờ tắt (15–60 phút hoặc hết bài này).
   Bài import trước Phase 11 được đọc lại tag một lần ở lần mở đầu tiên.
