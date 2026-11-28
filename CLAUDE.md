@@ -39,6 +39,8 @@ metadata, tự tìm ảnh bìa còn thiếu từ Internet, rồi phát nhạc.
 ```bash
 npm run dev          # chạy dev (hot reload renderer + restart main)
 npm run typecheck    # BẮT BUỘC chạy trước khi báo task xong (node + web)
+npm test             # unit test (Vitest, ~1 giây)
+npm run test:e2e     # e2e trên app Electron thật (~2 phút) — xem tests/e2e/README.md
 npm run lint         # eslint (gồm cả house style cho TS/TSX)
 npm run lint:fix     # tự sửa lỗi style đơn giản (quote, semi, indent...)
 npm run format       # prettier — CHỈ cho JSON / Markdown / YAML / CSS / HTML

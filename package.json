@@ -22,7 +22,8 @@
     "lint:fix": "eslint --cache --fix .",
     "test": "node scripts/vitest.mjs run",
     "test:watch": "node scripts/vitest.mjs",
-    "typecheck:test": "tsc --noEmit -p tsconfig.test.json --composite false"
+    "typecheck:test": "tsc --noEmit -p tsconfig.test.json --composite false",
+    "test:e2e": "node tests/e2e/run.mjs"
   },
   "dependencies": {
     "@electron-toolkit/utils": "^4.0.0",

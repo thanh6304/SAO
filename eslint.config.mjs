@@ -95,5 +95,12 @@ export default defineConfig(
     rules: {
       '@typescript-eslint/explicit-function-return-type': 'off'
     }
+  },
+  {
+    // CommonJS (.cjs — vd. kịch bản e2e chạy trong main của Electron) dùng require là đúng chuẩn
+    files: ['**/*.cjs'],
+    rules: {
+      '@typescript-eslint/no-require-imports': 'off'
+    }
   }
 )

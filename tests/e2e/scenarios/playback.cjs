@@ -1,0 +1,85 @@
+// Phát nhạc: hàng đợi, shuffle / repeat, phím tắt, Media Session, lưu & khôi phục, file bị mất
+const fs = require('node:fs')
+const path = require('node:path')
+const { run } = require('../harness.cjs')
+
+run(async (t) => {
+  await t.importMusicFolder()
+
+  t.section('Phát + menu + hàng đợi')
+  t.ok((await t.player()).title === 'Nothing playing', 'chưa phát gì')
+  await t.clickSong('Intro')
+  await t.wait(1200)
+  t.ok((await t.player()).button === 'Pause', 'đang phát')
+  await t.rightClickRow(await t.rowIndexOf('Loose Track'))
+  const items = await t.menuItems()
+  t.ok(items[0] === 'Play' && items.includes('Play next') && items.includes('Add to queue') && items.at(-1) === 'Remove from library', `menu: ${items.join(' | ')}`)
+  await t.clickText('.context-menu__item', 'Play next')
+  await t.key('Q')
+  const upNext = await t.js("[...document.querySelectorAll('.queue-panel section:nth-child(2) .queue-item__title')].map((e) => e.textContent)")
+  t.ok(upNext.join('|') === 'Loose Track', 'phím Q mở hàng đợi, có bài vừa thêm')
+  await t.shot('queue.png')
+  await t.key('Q')
+  await t.key('Right', ['control'])
+  await t.wait(1000)
+  t.ok((await t.player()).title === 'Loose Track', 'Ctrl+→ phát bài trong hàng đợi trước')
+
+  t.section('Shuffle / Repeat')
+  await t.key('S')
+  t.ok(await t.js("document.querySelector('[aria-label=\"Shuffle\"]').getAttribute('aria-pressed')") === 'true', 'S bật shuffle')
+  await t.key('S')
+  await t.key('R')
+  await t.key('R')
+  const repeatLabel = await t.js("document.querySelector('.player-bar__controls .toggle-button:last-child').getAttribute('aria-label')")
+  t.ok(repeatLabel === 'Repeat: one song', `R R → ${repeatLabel}`)
+
+  t.section('Repeat one: hết bài → phát lại chính nó')
+  const current = (await t.player()).title
+  await t.seekTo(34.5) // Loose Track dài 36 giây
+  await t.wait(3500)
+  const after = await t.player()
+  t.ok(after.title === current && after.button === 'Pause' && ['0:00', '0:01', '0:02'].includes(after.time), `vẫn ${after.title}, quay về ${after.time}`)
+
+  t.section('Previous sau > 3 giây → về đầu bài')
+  await t.key('Right')
+  await t.wait(300)
+  await t.key('Left', ['control'])
+  await t.wait(400)
+  const restarted = await t.player()
+  t.ok(restarted.title === current && ['0:00', '0:01'].includes(restarted.time), `cùng bài, ${restarted.time}`)
+
+  t.section('Space, tiêu đề cửa sổ, Media Session')
+  await t.js('document.activeElement?.blur()')
+  await t.key('Space')
+  t.ok((await t.player()).button === 'Play', 'Space tạm dừng')
+  t.ok(t.win.getTitle() === `${current} — Zed · SAO Music Player`, `tiêu đề: ${t.win.getTitle()}`)
+  const session = await t.call(() => ({
+    title: navigator.mediaSession.metadata?.title,
+    state: navigator.mediaSession.playbackState
+  }))
+  t.ok(session.title === current && session.state === 'paused', `mediaSession: ${JSON.stringify(session)}`)
+
+  t.section('Lưu & khôi phục trạng thái')
+  await t.key('Down', ['control'])
+  await t.key('Down', ['control'])
+  await t.key('Down', ['control'])
+  await t.seekTo(20)
+  await t.key('R') // one → off
+  await t.wait(1500)
+  const volume = await t.js("document.querySelector('[aria-label=\"Volume\"]').value")
+  await t.reload()
+  const restored = await t.player()
+  t.ok(restored.title === current, `khôi phục bài: ${restored.title}`)
+  t.ok(restored.button === 'Play', 'không tự phát khi mở lại')
+  t.ok(['0:19', '0:20'].includes(restored.time), `khôi phục vị trí: ${restored.time}`)
+  t.ok(await t.js("document.querySelector('[aria-label=\"Volume\"]').value") === volume && Number(volume) < 1, `khôi phục âm lượng: ${volume}`)
+
+  t.section('File bị mất')
+  fs.renameSync(path.join(t.fixtures.musicDir, 'Vpop', 'Lạc Trôi.wav'), path.join(t.fixtures.musicDir, 'Vpop', 'moved.wav'))
+  await t.reload()
+  const missingIndex = await t.rowIndexOf('Lạc Trôi')
+  t.ok(await t.call((i) => document.querySelectorAll('.song-row')[i].getAttribute('aria-disabled'), missingIndex) === 'true', 'bài có file bị đổi tên → không phát được')
+  await t.rightClickRow(missingIndex)
+  const missingItems = await t.menuItems()
+  t.ok(missingItems[0].endsWith('(disabled)') && !missingItems.at(-1).endsWith('(disabled)'), 'menu: Play bị khoá, Remove vẫn dùng được')
+})

@@ -1,0 +1,153 @@
+// Playlist, Yêu thích, lượt nghe, M3U, bảo mật
+const fs = require('node:fs')
+const path = require('node:path')
+const { run } = require('../harness.cjs')
+
+run(async (t) => {
+  const { musicDir, extraSong } = t.fixtures
+  const playlistNames = async () => (await t.sidebar()).slice(3) // bỏ Songs / Albums / Artists
+
+  await t.importMusicFolder()
+
+  t.section('Yêu thích')
+  await t.call((title) => {
+    const row = [...document.querySelectorAll('.song-row')].find((r) => r.querySelector('.song-row__title').textContent === title)
+    row.querySelector('.song-row__like').click()
+  }, 'Intro')
+  await t.wait(300)
+  await t.menuPick(await t.rowIndexOf('Lạc Trôi'), 'Add to Liked Songs')
+  await t.wait(300)
+  t.ok((await playlistNames())[0] === 'Liked Songs2', 'nút ♥ + menu → Liked Songs 2')
+  await t.clickText('.sidebar__item', 'Liked Songs')
+  await t.wait(300)
+  t.ok((await t.titles()).join('|') === 'Lạc Trôi|Intro', 'mới thích nhất ở trên')
+  await t.clickSong('Lạc Trôi')
+  await t.wait(800)
+  await t.js('document.activeElement?.blur()')
+  await t.key('L')
+  t.ok((await t.titles()).join('|') === 'Intro', 'phím L bỏ thích bài đang phát')
+
+  t.section('Tạo playlist')
+  await t.click('.sidebar__add')
+  await t.wait(200)
+  await t.clickText('.context-menu__item', 'New playlist')
+  await t.wait(300)
+  t.ok(await t.js("document.querySelector('.field__input').value") === 'My Playlist #1', 'tên mặc định, ô nhập được focus')
+  await t.typeInto('.field__input', '   ')
+  t.ok(await t.js("document.querySelector('.modal button[type=submit]').disabled"), 'tên rỗng → không cho tạo')
+  await t.typeInto('.field__input', 'Chill  Vibes')
+  await t.key('Return')
+  await t.wait(500)
+  t.ok(await t.heading() === 'Chill Vibes', 'tạo và mở playlist (gộp khoảng trắng thừa)')
+
+  t.section('Thêm bài, không thêm trùng')
+  await t.clickText('.sidebar__item', 'Songs')
+  await t.wait(300)
+  for (const title of ['Nơi Này Có Anh', 'Intro', 'Bonus', 'Intro']) {
+    await t.menuPick(await t.rowIndexOf(title), 'Add to playlist')
+    await t.wait(300)
+    await t.clickText('.playlist-picker__item', 'Chill Vibes')
+    await t.wait(400)
+  }
+  t.ok((await t.toasts()).some((m) => m.includes('Already in "Chill Vibes"')), 'thêm trùng → "Already in"')
+  t.ok((await t.toasts()).length <= 3, 'tối đa 3 thông báo')
+
+  t.section('Sắp xếp, phát theo thứ tự playlist, bỏ bài, đổi tên')
+  await t.clickText('.sidebar__item', 'Chill Vibes')
+  await t.wait(400)
+  t.ok((await t.titles()).join('|') === 'Nơi Này Có Anh|Intro|Bonus', 'thứ tự thêm vào')
+  await t.js("document.querySelectorAll('.song-row')[0].focus()")
+  await t.key('Down', ['alt'])
+  await t.wait(500)
+  t.ok((await t.titles()).join('|') === 'Intro|Nơi Này Có Anh|Bonus', 'Alt+↓ đổi chỗ')
+  await t.js("document.querySelectorAll('.song-row')[0].click()")
+  await t.wait(800)
+  await t.key('Right', ['control'])
+  await t.wait(800)
+  t.ok((await t.player()).title === 'Nơi Này Có Anh', 'Next theo thứ tự playlist')
+  await t.menuPick(2, 'Remove from this playlist')
+  await t.wait(400)
+  t.ok((await t.titles()).join('|') === 'Intro|Nơi Này Có Anh', 'bỏ bài khỏi playlist')
+  await t.click('[aria-label="Rename playlist"]')
+  await t.wait(300)
+  await t.typeInto('.field__input', 'Chill Nights')
+  await t.key('Return')
+  await t.wait(400)
+  t.ok(await t.heading() === 'Chill Nights', 'đổi tên')
+  await t.shot('playlist.png')
+
+  t.section('Xuất M3U')
+  const exportPath = path.join(t.tmp, 'exported.m3u8')
+  t.setSavePath(exportPath)
+  await t.click('[aria-label="Export playlist as M3U"]')
+  await t.wait(800)
+  const exported = fs.existsSync(exportPath) ? fs.readFileSync(exportPath, 'utf8') : ''
+  t.ok(exported.startsWith('#EXTM3U') && exported.indexOf('Intro.wav') < exported.indexOf('Nơi Này Có Anh.wav') && exported.indexOf('Intro.wav') > 0, 'file .m3u8 đủ bài, đúng thứ tự')
+
+  t.section('Nhập M3U (bài mới, file thiếu, link http)')
+  const m3u = path.join(t.tmp, 'Lists', 'road trip.m3u8')
+  fs.mkdirSync(path.dirname(m3u), { recursive: true })
+  fs.writeFileSync(m3u, [
+    '#EXTM3U',
+    path.relative(path.dirname(m3u), path.join(musicDir, 'Vpop', 'Lạc Trôi.wav')),
+    extraSong,
+    path.join(t.tmp, 'missing.wav'),
+    'http://radio.example.com/live.mp3'
+  ].join('\r\n'))
+  t.nextOpenDialog(m3u)
+  await t.click('.sidebar__add')
+  await t.wait(200)
+  await t.clickText('.context-menu__item', 'Import playlist')
+  await t.waitFor("document.querySelector('.page-header__title')?.textContent === 'road trip'")
+  await t.wait(500)
+  t.ok((await t.titles()).join('|') === 'Lạc Trôi|Untagged Song', 'playlist "road trip" có 2 bài')
+  t.ok((await t.toasts()).some((m) => m.includes('2 entries')), 'báo 2 dòng không tìm thấy')
+  t.ok(!(await t.exists('.import-status')), 'thanh tiến độ không bị kẹt')
+
+  t.section('Đếm lượt nghe')
+  // Phát nhanh x4: bộ đếm tính theo thời gian BÀI. Bài 50 giây → ngưỡng 25 giây ≈ 6 giây thật.
+  await t.js('(() => { const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { this.playbackRate = 4; return play.call(this) } })()')
+  await t.clickSong('Untagged Song')
+  await t.wait(8000)
+  await t.clickText('.sidebar__item', 'Songs')
+  await t.wait(300)
+  await t.clickSong('Bonus')
+  await t.wait(800)
+  await t.seekTo(40) // tua thẳng gần cuối → không được tính
+  await t.wait(1500)
+  await t.js('document.activeElement?.blur()')
+  await t.key('Space')
+  await t.clickText('.sidebar__item', 'Recently played')
+  await t.wait(400)
+  const recent = await t.titles()
+  t.ok(recent[0] === 'Untagged Song', `nghe đủ lâu → Recently played: ${recent.join(', ')}`)
+  t.ok(!recent.includes('Bonus'), 'tua qua → không được tính')
+  t.ok((await t.js("[...document.querySelectorAll('.song-row__album')].map((e) => e.textContent)")).includes('1 play'), 'Most played: "1 play"')
+
+  t.section('Xoá bài khỏi thư viện → dọn khỏi playlist')
+  await t.clickText('.sidebar__item', 'Songs')
+  await t.wait(300)
+  await t.menuPick(await t.rowIndexOf('Intro'), 'Remove from library')
+  await t.wait(600)
+  t.ok((await playlistNames()).includes('Chill Nights1') && (await playlistNames())[0] === 'Liked Songs0', 'playlist và Liked Songs cập nhật')
+
+  t.section('Xoá playlist')
+  await t.clickText('.sidebar__item', 'road trip')
+  await t.wait(300)
+  await t.click('[aria-label="Delete playlist"]')
+  await t.wait(300)
+  t.ok(await t.js('document.activeElement?.textContent') === 'Cancel', 'hộp xác nhận focus vào Cancel')
+  await t.clickText('.modal button', 'Delete')
+  await t.wait(500)
+  t.ok(await t.heading() === 'Songs' && !(await playlistNames()).some((n) => n.startsWith('road trip')), 'xoá → về Songs')
+
+  t.section('Bảo mật: main từ chối đường dẫn ngoài thư viện')
+  const id = await t.js('window.api.playlists.get().then((s) => s.playlists[0].id)')
+  t.ok(await t.js(`window.api.playlists.addSongs('${id}', ['C:/Windows/win.ini']).then((r) => r.added)`) === 0, 'addSongs')
+  t.ok(await t.js("window.api.playlists.setLiked('C:/Windows/win.ini', true).then(() => 'ok', () => 'rejected')") === 'rejected', 'setLiked')
+  t.ok(await t.js("window.api.stats.recordPlay('C:/Windows/win.ini').then(() => 'ok', () => 'rejected')") === 'rejected', 'recordPlay')
+
+  t.section('Mở lại app')
+  await t.reload()
+  t.ok((await playlistNames()).join('|') === 'Liked Songs0|Recently played|Chill Nights1', `còn nguyên: ${(await playlistNames()).join(', ')}`)
+})
