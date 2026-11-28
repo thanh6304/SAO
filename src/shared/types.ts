@@ -245,7 +245,7 @@ export interface AppSettings {
   // Đóng cửa sổ thì thu xuống khay hệ thống, nhạc chạy tiếp
   closeToTray: boolean
 
-  // Đang phát link YouTube mà chuyển sang app khác → tự thu thành cửa sổ mini
+  // Tuỳ chọn (mặc định TẮT): đang phát link YouTube mà chuyển sang app khác → tự thu thành cửa sổ mini
   miniOnBlur: boolean
 }
 

@@ -134,6 +134,16 @@ run(async (t) => {
 
   t.section('Chuyển sang app khác → cửa sổ mini, video không dừng')
   const full = t.win.getBounds()
+
+  // Mặc định TẮT: mất focus không được tự thu nhỏ cửa sổ
+  t.win.isFocused = () => false
+  t.win.emit('blur')
+  await t.wait(800)
+  t.ok(!t.win.isAlwaysOnTop() && t.win.getBounds().width === full.width, 'mặc định: chuyển app KHÔNG tự thu nhỏ')
+  delete t.win.isFocused
+
+  // Bật trong Cài đặt
+  await t.js('window.api.settings.set({ miniOnBlur: true })')
   const loads = (await fake()).loads
   t.wc.setBackgroundThrottling(true)
 

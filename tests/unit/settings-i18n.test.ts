@@ -80,19 +80,19 @@ describe('i18n', () => {
 describe('settingsService', () => {
   it('chưa có file → mặc định (auto, bật tìm ảnh online)', async () => {
     await settingsService.initSettings()
-    expect(settingsService.getSettings()).toEqual({ language: 'auto', onlineArtwork: true, normalization: 'off', crossfadeSeconds: 0, notifications: true, closeToTray: false, miniOnBlur: true })
+    expect(settingsService.getSettings()).toEqual({ language: 'auto', onlineArtwork: true, normalization: 'off', crossfadeSeconds: 0, notifications: true, closeToTray: false, miniOnBlur: false })
   })
 
   it('file bị sửa tay: field sai kiểu → mặc định', () => {
     expect(settingsService.parseSettings({ language: 'fr', onlineArtwork: 'yes' })).toEqual(settingsService.DEFAULT_SETTINGS)
     expect(settingsService.parseSettings(null)).toEqual(settingsService.DEFAULT_SETTINGS)
-    expect(settingsService.parseSettings({ language: 'vi', onlineArtwork: false, normalization: 'off', crossfadeSeconds: 0, notifications: true, closeToTray: false, miniOnBlur: true })).toEqual({ language: 'vi', onlineArtwork: false, normalization: 'off', crossfadeSeconds: 0, notifications: true, closeToTray: false, miniOnBlur: true })
+    expect(settingsService.parseSettings({ language: 'vi', onlineArtwork: false, normalization: 'off', crossfadeSeconds: 0, notifications: true, closeToTray: false, miniOnBlur: false })).toEqual({ language: 'vi', onlineArtwork: false, normalization: 'off', crossfadeSeconds: 0, notifications: true, closeToTray: false, miniOnBlur: false })
   })
 
   it('patch từ renderer: bỏ field lạ, sai kiểu thì ném lỗi', () => {
     const base = settingsService.DEFAULT_SETTINGS
 
-    expect(settingsService.applySettingsPatch(base, { language: 'vi', evil: '../x' })).toEqual({ language: 'vi', onlineArtwork: true, normalization: 'off', crossfadeSeconds: 0, notifications: true, closeToTray: false, miniOnBlur: true })
+    expect(settingsService.applySettingsPatch(base, { language: 'vi', evil: '../x' })).toEqual({ language: 'vi', onlineArtwork: true, normalization: 'off', crossfadeSeconds: 0, notifications: true, closeToTray: false, miniOnBlur: false })
     expect(() => settingsService.applySettingsPatch(base, { language: 'fr' })).toThrow()
     expect(() => settingsService.applySettingsPatch(base, { onlineArtwork: 1 })).toThrow()
     expect(() => settingsService.applySettingsPatch(base, null)).toThrow()
@@ -100,13 +100,13 @@ describe('settingsService', () => {
   })
 
   it('lưu xuống settings.json và đọc lại được', async () => {
-    await settingsService.updateSettings({ language: 'vi', onlineArtwork: false, normalization: 'off', crossfadeSeconds: 0, notifications: true, closeToTray: false, miniOnBlur: true })
+    await settingsService.updateSettings({ language: 'vi', onlineArtwork: false, normalization: 'off', crossfadeSeconds: 0, notifications: true, closeToTray: false, miniOnBlur: false })
     await settingsService.initSettings()
 
-    expect(settingsService.getSettings()).toEqual({ language: 'vi', onlineArtwork: false, normalization: 'off', crossfadeSeconds: 0, notifications: true, closeToTray: false, miniOnBlur: true })
+    expect(settingsService.getSettings()).toEqual({ language: 'vi', onlineArtwork: false, normalization: 'off', crossfadeSeconds: 0, notifications: true, closeToTray: false, miniOnBlur: false })
 
     const raw = JSON.parse(await fs.readFile(join(userData.path, 'settings.json'), 'utf8'))
-    expect(raw).toEqual({ language: 'vi', onlineArtwork: false, normalization: 'off', crossfadeSeconds: 0, notifications: true, closeToTray: false, miniOnBlur: true })
+    expect(raw).toEqual({ language: 'vi', onlineArtwork: false, normalization: 'off', crossfadeSeconds: 0, notifications: true, closeToTray: false, miniOnBlur: false })
   })
 
   it('patch sai không làm đổi cài đặt đang có', async () => {

@@ -163,7 +163,7 @@ src/
 - Vì có nội dung bên thứ ba: cửa sổ chạy `sandbox: true`, mọi quyền bị từ chối trừ toàn màn hình, link mở ngoài
   chỉ `https`. KHÔNG nới ba điều này.
 - Người dùng muốn video không dừng khi chuyển app → **cửa sổ mini** luôn nằm trên (`miniWindowService`): mất focus
-  lúc link đang phát thì tự thu nhỏ (cài đặt `miniOnBlur`). Đó là cách duy nhất; đừng bỏ việc tạm dừng khi bị ẩn.
+  lúc link đang phát thì tự thu nhỏ CHỈ KHI người dùng bật `miniOnBlur` (mặc định tắt, theo yêu cầu người dùng). Đó là cách duy nhất; đừng bỏ việc tạm dừng khi bị ẩn.
   Đổi chế độ chỉ đổi kích thước cửa sổ + CSS (`.app.is-mini`), KHÔNG dựng lại iframe (sẽ nạp lại video).
 - `audioService` coi trình phát là "nguồn ngoài" (`playExternal` / `attachExternal`); thanh phát, hàng đợi, đếm
   lượt nghe dùng chung. E2E giả lập YouTube (không phụ thuộc mạng) — sửa cầu nối thì thử thêm với mạng thật.

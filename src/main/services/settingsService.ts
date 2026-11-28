@@ -19,7 +19,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   crossfadeSeconds: 0,
   notifications: true,
   closeToTray: false,
-  miniOnBlur: true
+  miniOnBlur: false
 }
 
 export const MAX_CROSSFADE_SECONDS = 12
