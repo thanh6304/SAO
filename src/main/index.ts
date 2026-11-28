@@ -23,10 +23,7 @@ import icon from '../../resources/icon.png?asset'
 // Services
 import { getSongMetadata } from './services/metadataService'
 
-import {
-  searchOnlineArtwork,
-  findArtworkCandidates
-} from './services/onlineArtworkService'
+import { searchOnlineArtwork } from './services/onlineArtworkService'
 
 const supportedAudioExtensions = new Set([
   '.mp3', '.wav', '.flac', '.aac', '.m4a', '.ogg'
@@ -204,42 +201,6 @@ app.whenReady().then(() => {
       })
     }
   })
-
-
-  // ========================================
-  // DEVELOPMENT TEST: MUSICBRAINZ
-  // ========================================
-
-  if (is.dev) {
-
-    findArtworkCandidates('Lilac', 'Unknown')
-      .then((candidates) => {
-
-        console.log('========== ARTWORK TEST ==========')
-
-        console.log('Total candidates:', candidates.length)
-
-        candidates.forEach((candidate, index) => {
-
-          console.log(`Candidate ${index + 1}:`, {
-            id: candidate.id,
-            title: candidate.title,
-            artist: candidate.artist,
-            album: candidate.album,
-            duration: candidate.duration,
-            releaseId: candidate.releaseId
-          })
-
-        })
-
-        console.log('==================================')
-
-      })
-      .catch((error) => {
-        console.error('Artwork test failed:', error)
-      })
-
-  }
 
 
   // ========================================

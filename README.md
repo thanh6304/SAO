@@ -1,34 +1,44 @@
-# music-app
+# SAO Music Player
 
-An Electron application with React and TypeScript
+Trình phát nhạc offline cho desktop, giao diện lấy cảm hứng từ Sword Art Online.
+Import nhạc từ máy, app đọc metadata và tự tìm ảnh bìa còn thiếu qua MusicBrainz /
+Cover Art Archive.
 
-## Recommended IDE Setup
+Xây bằng Electron + React + TypeScript (electron-vite).
 
-- [VSCode](https://code.visualstudio.com/) + [ESLint](https://marketplace.visualstudio.com/items?itemName=dbaeumer.vscode-eslint) + [Prettier](https://marketplace.visualstudio.com/items?itemName=esbenp.prettier-vscode)
+## Tính năng
 
-## Project Setup
+- Import nhiều file: `mp3`, `wav`, `flac`, `aac`, `m4a`, `ogg`
+- Đọc tag (title, artist, album, duration) và ảnh bìa nhúng
+- Tự tìm ảnh bìa online khi file không có ảnh nhúng; khi có nhiều kết quả gần giống nhau,
+  cho người dùng tự chọn
+- Phát / tạm dừng, tua, âm lượng, bài trước / bài kế, tự chuyển bài
 
-### Install
+Nhạc luôn được phát từ ổ cứng. Internet chỉ dùng để bổ sung ảnh bìa.
 
-```bash
-$ npm install
-```
-
-### Development
-
-```bash
-$ npm run dev
-```
-
-### Build
+## Cài đặt & chạy
 
 ```bash
-# For windows
-$ npm run build:win
-
-# For macOS
-$ npm run build:mac
-
-# For Linux
-$ npm run build:linux
+npm install
+npm run dev
 ```
+
+## Kiểm tra
+
+```bash
+npm run typecheck
+npm run lint
+```
+
+## Đóng gói
+
+```bash
+npm run build:win     # Windows
+npm run build:mac     # macOS
+npm run build:linux   # Linux
+```
+
+## Phát triển
+
+Kiến trúc, quy ước code, các ràng buộc bảo mật và roadmap nằm trong
+[CLAUDE.md](CLAUDE.md). Đọc file đó trước khi đóng góp.
