@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { Player } from '../hooks/usePlayer'
 import type { LibraryItem } from '../types'
 import { formatDuration } from '../utils/format'
+import { displayArtist } from '../utils/library'
 import ArtworkThumb from './ArtworkThumb'
 import { CloseIcon, DragHandleIcon } from './icons'
 
@@ -32,7 +33,7 @@ function QueueItemContent({ song, isCurrent = false, onPlay, children }: QueueIt
 
         <span className="queue-item__text">
           <span className={`queue-item__title${isCurrent ? ' is-current' : ''}`}>{song.title}</span>
-          <span className="queue-item__artist">{song.artist}</span>
+          <span className="queue-item__artist">{displayArtist(song.artist)}</span>
         </span>
 
         <span className="queue-item__duration">{formatDuration(song.duration)}</span>

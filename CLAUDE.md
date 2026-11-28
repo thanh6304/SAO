@@ -54,7 +54,8 @@ src/
 ├── main/                        # Node process — toàn quyền hệ thống
 │   ├── index.ts                 # window, custom protocol, toàn bộ ipcMain.handle
 │   └── services/
-│       ├── metadataService.ts         # đọc tag + ảnh nhúng qua music-metadata
+│       ├── metadataService.ts         # đọc tag + ảnh nhúng qua music-metadata, từ chối file không phải âm thanh
+│       ├── scanService.ts             # quét thư mục đệ quy, đọc metadata song song có giới hạn
 │       ├── onlineArtworkService.ts    # MusicBrainz + Cover Art Archive: HTTP, rate limit, tải ảnh
 │       ├── artworkMatchingService.ts  # chấm điểm & chọn candidate (pure functions)
 │       ├── artworkLookupService.ts    # điều phối: tìm → chấm điểm → tải ảnh → ArtworkLookupResult
@@ -78,16 +79,24 @@ src/
         │   ├── useKeyboardShortcuts.ts   # phím tắt trong app (danh sách trong file)
         │   ├── useAudioValue.ts     # đọc 1 giá trị từ audioService (useSyncExternalStore)
         │   └── useToasts.ts
-        ├── components/              # Sidebar, LibraryToolbar, SongList, SongRow, PlayerBar,
+        ├── views/                   # SongsView, AlbumsView, AlbumView, ArtistsView, ArtistView
+        ├── components/              # Sidebar, PageHeader, SearchBox, ImportButton, SongList, SongRow,
+        │                            # AlbumCard, ArtistCard, DropOverlay, PlayerBar,
         │                            # ArtworkPicker, ArtworkThumb, ToastStack, icons,
         │                            # QueuePanel, ContextMenu
         ├── services/audioService.ts # bọc <audio>, tách khỏi React
         ├── services/queue.ts        # logic hàng đợi / shuffle / repeat — HÀM THUẦN, có test
         ├── utils/format.ts
+        ├── utils/library.ts         # tìm kiếm (bỏ dấu), sắp xếp, gom album / nghệ sĩ — HÀM THUẦN
         └── assets/main.css          # theme SAO — mọi màu là CSS variable trong :root
 
 **Quy tắc renderer:**
 - Component không gọi `window.api` trực tiếp — đi qua hook (`useLibrary`, `usePlayer`).
+- **Ngữ cảnh phát**: view nào hiển thị danh sách thì truyền danh sách đó khi phát
+  (`toggleSong(song, context)`, `playAll(songs)`) — "Next" đi theo đúng thứ tự đang thấy.
+  `context = null` nghĩa là cả thư viện (Songs view, không lọc, sắp theo Date added).
+- Tuỳ chọn giao diện (sắp xếp, view gốc) lưu bằng `usePersistentState` (localStorage).
+  KHÔNG lưu dữ liệu thư viện / đường dẫn ở localStorage.
 - Đọc trạng thái audio bằng `useAudioValue(selector)`, selector trả giá trị **nguyên thuỷ**.
   **Chỉ `PlaybackProgress` được đọc `currentTime`** — nó đổi ~4 lần/giây; đọc ở chỗ khác
   sẽ kéo cả danh sách bài re-render theo (đã đo: hiện SongList render 0 lần khi đang phát).
@@ -135,6 +144,12 @@ Các bất biến (invariant) phải giữ:
 - Mọi IPC handler **phải validate input** trước khi dùng. Không tin renderer.
 - Phát nhạc chỉ qua whitelist `authorizedAudioFiles`. Chỉ hai nguồn được phép đưa path vào
   whitelist (`authorizeAudioFile`): dialog chọn file, và `library.json` do **main tự ghi**.
+- **Không expose `ipcRenderer` chung cho trang** (`window.electron` của @electron-toolkit đã bị
+  gỡ — nó cho trang gọi MỌI kênh IPC). Trang chỉ gọi được các hàm trong `window.api`.
+- **Kéo thả**: preload nhận object `File` thật và tự lấy đường dẫn bằng `webUtils.getPathForFile`.
+  Trang không tự tạo được `File` trỏ tới ổ đĩa → đường dẫn vẫn là lựa chọn thật của người dùng.
+  Đừng đổi API này sang nhận chuỗi đường dẫn từ trang.
+- `will-navigate` bị chặn: thả file vào cửa sổ / trang tự đổi `location` không rời được app.
 - **Main sở hữu thư viện.** Renderer không bao giờ gửi danh sách bài / đường dẫn mới lên để
   lưu — chỉ gọi `library:import` (main mở dialog) hoặc thao tác trên bài đã có
   (`assertLibraryPath`). Nếu renderer ghi được vào `library.json`, nó có thể chèn đường dẫn
@@ -180,7 +195,7 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
 
 ---
 
-## 6. Trạng thái hiện tại (cập nhật 2026-11-28, sau Phase 4)
+## 6. Trạng thái hiện tại (cập nhật 2026-11-28, sau Phase 5)
 
 ### Đã xong và chạy được
 
@@ -208,7 +223,13 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
   Alt+↑/↓ để sắp xếp), phím tắt, Media Session (phím media + SMTC), nút taskbar Windows,
   tiêu đề cửa sổ theo bài. Mở lại app: khôi phục bài, vị trí, âm lượng, hàng đợi, chế độ —
   **không tự phát**.
-- IPC: `library:get | import | remove | set-artwork | reject-artwork`,
+- **Duyệt & import** (Phase 5): view Songs / Albums / Artists + trang chi tiết album, nghệ sĩ;
+  tìm kiếm bỏ dấu tiếng Việt (Ctrl+F); sắp xếp (nhớ lựa chọn); đọc track / disc / năm /
+  thể loại / album artist; import file, thư mục (đệ quy) hoặc kéo thả, có thanh tiến độ;
+  tự đọc lại file bị sửa tag (so kích thước + thời điểm sửa) mỗi lần mở app;
+  menu chuột phải có Go to album / Go to artist; quay lại bằng Alt+← hoặc nút Back chuột.
+- IPC: `library:get | import | import-folder | import-dropped | refresh | remove | set-artwork |
+reject-artwork`, `library:import-progress` (main → renderer),
   `music:get-audio-source | match-artwork`, `playback:get | save` (invoke),
   `playback:save-on-exit`, `player:status` (renderer → main, send),
   `player:command` (main → renderer), `system:ping`.
@@ -243,8 +264,22 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
 - `capturePage` trả về **khung hình cũ** khi cửa sổ bị che → gọi `setBackgroundThrottling(false)`,
   `setAlwaysOnTop(true)`, `focus()`, `invalidate()` rồi chờ ~500ms trước khi chụp.
 - `focus()` cửa sổ làm ContextMenu đóng (đóng khi `blur` là thiết kế có chủ đích).
-- Kịch bản test hàng đợi (45 case) và e2e Phase 4 (28 case) hiện nằm ngoài repo — chuyển thành
-  Vitest / Playwright ở Phase 7.
+- Dữ liệu test có tag thật: lấy phần âm thanh của một MP3 có sẵn, bỏ tag cũ, ghi ID3v2.3 tự tạo
+  (frame TIT2 / TPE1 / TPE2 / TALB / TRCK / TPOS / TYER / TCON, UTF-16 + BOM). Hộp thoại chọn
+  file / thư mục: thay `dialog.showOpenDialog` trong script test (không điều khiển được dialog thật).
+- `scrollIntoView` phát sự kiện scroll ở khung hình sau → nếu click chuột phải ngay, ContextMenu
+  mở rồi bị scroll đóng. Chờ ~400ms sau khi cuộn.
+- Kịch bản test hàng đợi (57 case), tiện ích thư viện (24 case), e2e Phase 4 (28) và Phase 5 (38)
+  hiện nằm ngoài repo — chuyển thành Vitest / Playwright ở Phase 7.
+
+### Kiến thức về music-metadata v13 (đã kiểm chứng)
+
+- Field đổi tên so với tài liệu cũ: `common.trackNumber`, `common.discNumber`, `common.albumArtist`,
+  `common.genres` (mảng) — không còn `track.no` / `disk.no` / `albumartist` / `genre`.
+- File có đuôi .mp3 nhưng nội dung rác: `parseFile` **không ném lỗi**, trả `format: {}`.
+  `metadataService` tự từ chối khi không có codec / sampleRate / duration.
+- File không phải âm thanh hẳn (vd. .jpg): ném "Failed to determine audio format".
+- Script Node ngoài repo import được bằng đường dẫn tuyệt đối `node_modules/music-metadata/lib/index.js`.
 
 ### Kiến thức về MusicBrainz / Cover Art Archive (đã kiểm chứng, đừng học lại)
 
@@ -323,13 +358,15 @@ Nền móng cho mọi phase sau: các view Album / Artist / Playlist cần có c
 - [ ] **Kiểm tra tay**: phím media thật trên bàn phím / tai nghe, bảng media của Windows (SMTC),
       nút trên taskbar — tự động chỉ kiểm được là code chạy không lỗi, chưa nhìn thấy tận mắt
 
-### Phase 5 — Duyệt & import
+### Phase 5 — Duyệt & import ✅
 
-- [ ] Đọc thêm tag: track number, disc number, year, genre, album artist
-- [ ] Tìm kiếm (title / artist / album) + sắp xếp
-- [ ] View Albums (lưới ảnh bìa → danh sách bài theo thứ tự track) và Artists
-- [ ] Import cả thư mục (quét đệ quy) + kéo thả file / thư mục vào cửa sổ
-- [ ] Làm mới metadata khi file nhạc bị sửa tag bên ngoài
+- [x] Đọc thêm tag: track number, disc number, year, genre, album artist
+- [x] Tìm kiếm (title / artist / album) + sắp xếp
+- [x] View Albums (lưới ảnh bìa → danh sách bài theo thứ tự track) và Artists
+- [x] Import cả thư mục (quét đệ quy) + kéo thả file / thư mục vào cửa sổ
+- [x] Làm mới metadata khi file nhạc bị sửa tag bên ngoài
+- [ ] **Kiểm tra tay**: kéo thả thật từ File Explorer, hộp thoại chọn thư mục thật, import thư
+      mục lớn (vài nghìn bài) — tự động chỉ thử được với 6 bài mẫu và dialog giả lập
 
 ### Phase 6 — Playlist
 

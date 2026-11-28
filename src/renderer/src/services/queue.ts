@@ -4,7 +4,8 @@
 //
 // Mô hình (giống Spotify):
 // - upNext:  hàng đợi người dùng tự thêm ("Play next" / "Add to queue"), luôn phát TRƯỚC
-// - ngữ cảnh: thứ tự thư viện, hoặc một bản xáo trộn khi bật shuffle
+// - ngữ cảnh: danh sách người dùng đang xem lúc bấm phát (album, kết quả tìm kiếm, danh sách đã
+//            sắp xếp...) hoặc cả thư viện; xáo trộn khi bật shuffle
 // - anchor:  bài ngữ cảnh phát gần nhất. Lưu bằng ĐƯỜNG DẪN, không bằng index,
 //            để import / xoá bài giữa chừng không làm lệch vị trí.
 // ========================================
@@ -26,8 +27,11 @@ export interface QueueState {
   shuffle: boolean
   repeat: RepeatMode
 
-  // Thứ tự ngữ cảnh khi shuffle bật (null = theo thứ tự thư viện)
+  // Thứ tự ngữ cảnh khi shuffle bật (null = không xáo)
   shuffledOrder: string[] | null
+
+  // Danh sách đang xem lúc bấm phát. null = cả thư viện (bài mới import tự nối vào).
+  context: string[] | null
 }
 
 export const initialQueueState: QueueState = {
@@ -36,7 +40,8 @@ export const initialQueueState: QueueState = {
   upNext: [],
   shuffle: false,
   repeat: 'off',
-  shuffledOrder: null
+  shuffledOrder: null,
+  context: null
 }
 
 // Bài có phát được không (còn trong thư viện + file còn tồn tại)
@@ -59,18 +64,30 @@ export function shuffleArray<T>(items: T[], random: () => number = Math.random):
   return result
 }
 
-// Thứ tự ngữ cảnh hiện tại
-// Shuffle: giữ thứ tự đã xáo, bỏ bài đã bị xoá, nối bài mới import vào cuối
-export function contextOrder(state: QueueState, library: string[]): string[] {
-  if (!state.shuffle || !state.shuffledOrder) {
-    return library
-  }
+// Danh sách gốc của ngữ cảnh (chưa xáo), chỉ gồm bài còn trong thư viện
+function contextBase(state: QueueState, library: string[]): string[] {
+  if (!state.context) return library
 
   const inLibrary = new Set(library)
-  const order = state.shuffledOrder.filter((filePath) => inLibrary.has(filePath))
+
+  return state.context.filter((filePath) => inLibrary.has(filePath))
+}
+
+// Thứ tự ngữ cảnh hiện tại
+// Shuffle: giữ thứ tự đã xáo, bỏ bài đã bị xoá, nối bài mới vào cuối
+// (bài mới chỉ có khi ngữ cảnh là cả thư viện — vừa import thêm)
+export function contextOrder(state: QueueState, library: string[]): string[] {
+  const base = contextBase(state, library)
+
+  if (!state.shuffle || !state.shuffledOrder) {
+    return base
+  }
+
+  const inBase = new Set(base)
+  const order = state.shuffledOrder.filter((filePath) => inBase.has(filePath))
   const inOrder = new Set(order)
 
-  return [...order, ...library.filter((filePath) => !inOrder.has(filePath))]
+  return [...order, ...base.filter((filePath) => !inOrder.has(filePath))]
 }
 
 // Tìm bài phát được kế tiếp trong ngữ cảnh, tính từ vị trí `from` (không tính chính nó)
@@ -104,22 +121,25 @@ function findInContext(
 // 2. START
 // ========================================
 
-// Người dùng bấm vào một bài trong danh sách → phát bài đó, ngữ cảnh bắt đầu từ đây
+// Người dùng bấm vào một bài trong danh sách → phát bài đó, ngữ cảnh bắt đầu từ đây.
+// `context`: danh sách đang hiển thị (album, kết quả tìm kiếm...). Bỏ trống = cả thư viện.
 export function startFrom(
   state: QueueState,
   library: string[],
   filePath: string,
-  random?: () => number
+  random?: () => number,
+  context: string[] | null = null
 ): QueueState {
 
+  const next: QueueState = { ...state, current: filePath, anchor: filePath, context }
+  const base = contextBase(next, library)
+
   return {
-    ...state,
-    current: filePath,
-    anchor: filePath,
+    ...next,
 
     // Shuffle: xáo lại, bài vừa chọn đứng đầu
     shuffledOrder: state.shuffle
-      ? [filePath, ...shuffleArray(library.filter((item) => item !== filePath), random)]
+      ? [filePath, ...shuffleArray(base.filter((item) => item !== filePath), random)]
       : null
   }
 }
@@ -213,14 +233,15 @@ export function toggleShuffle(
   // Bài đang phát có thể đến từ hàng đợi người dùng (current ≠ anchor) — vẫn lấy current,
   // nếu không nó sẽ xuất hiện lại trong "Next from library".
   const head = state.current ?? state.anchor
+  const base = contextBase(state, library)
 
   return {
     ...state,
     anchor: head,
     shuffle: true,
     shuffledOrder: head
-      ? [head, ...shuffleArray(library.filter((item) => item !== head), random)]
-      : shuffleArray(library, random)
+      ? [head, ...shuffleArray(base.filter((item) => item !== head), random)]
+      : shuffleArray(base, random)
   }
 }
 
@@ -308,7 +329,8 @@ export function pruneRemoved(
     current: state.current && inLibrary.has(state.current) ? state.current : null,
     anchor,
     upNext: state.upNext.filter((filePath) => inLibrary.has(filePath)),
-    shuffledOrder: state.shuffledOrder?.filter((filePath) => inLibrary.has(filePath)) ?? null
+    shuffledOrder: state.shuffledOrder?.filter((filePath) => inLibrary.has(filePath)) ?? null,
+    context: state.context?.filter((filePath) => inLibrary.has(filePath)) ?? null
   }
 }
 

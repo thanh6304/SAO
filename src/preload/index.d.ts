@@ -1,5 +1,6 @@
 import type {
   ArtworkLookupResult,
+  ImportProgress,
   ImportResult,
   LibrarySong,
   PlaybackSnapshot,
@@ -15,6 +16,10 @@ interface SAOApi {
   library: {
     get: () => Promise<LibrarySong[]>
     import: () => Promise<ImportResult>
+    importFolder: () => Promise<ImportResult>
+    importDropped: (files: File[]) => Promise<ImportResult>
+    onImportProgress: (listener: (progress: ImportProgress) => void) => () => void
+    refresh: () => Promise<LibrarySong[]>
     remove: (filePaths: string[]) => Promise<string[]>
     setArtwork: (filePath: string, artworkDataUrl: string) => Promise<void>
     rejectArtwork: (filePath: string) => Promise<void>

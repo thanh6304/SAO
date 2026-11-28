@@ -17,6 +17,14 @@ export async function getSongMetadata(
     duration: true
   })
 
+  // File có đuôi .mp3 nhưng nội dung không phải âm thanh: music-metadata KHÔNG báo lỗi,
+  // chỉ trả về format rỗng. Không từ chối ở đây thì nó thành một "bài hát" không phát được.
+  const { codec, sampleRate, duration } = metadata.format
+
+  if (!codec && !sampleRate && !duration) {
+    throw new Error(`Not a valid audio file: ${basename(filePath)}`)
+  }
+
   // 4. Tìm ảnh bìa trong file nhạc
   const pictures = metadata.common.picture ?? []
 
@@ -46,7 +54,35 @@ export async function getSongMetadata(
     duration: metadata.format.duration ?? null,
     format: metadata.format.container || 'Unknown',
 
+    // 7. Tag bổ sung
+    albumArtist: cleanText(metadata.common.albumArtist),
+    trackNumber: positiveInteger(metadata.common.trackNumber),
+    discNumber: positiveInteger(metadata.common.discNumber),
+    year: validYear(metadata.common.year),
+    genre: cleanText(metadata.common.genres?.filter(Boolean).join(', ')),
+
     artworkDataUrl: artworkDataUrl,
     artworkSource: artworkDataUrl ? 'embedded' : 'none'
   }
+}
+
+// ========================================
+// 8. TAG HELPERS
+// ========================================
+
+// Chuỗi rỗng / toàn khoảng trắng → null
+function cleanText(value: string | undefined | null): string | null {
+  const text = value?.trim()
+
+  return text ? text : null
+}
+
+// Số thứ tự track / disc: chỉ nhận số nguyên dương
+function positiveInteger(value: number | null | undefined): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null
+}
+
+// Năm phát hành hợp lý (tag hỏng hay ghi 0 hoặc 9999)
+function validYear(value: number | undefined): number | null {
+  return typeof value === 'number' && value >= 1000 && value <= 2100 ? value : null
 }

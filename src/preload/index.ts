@@ -1,8 +1,8 @@
-import { contextBridge, ipcRenderer } from 'electron'
-import { electronAPI } from '@electron-toolkit/preload'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
 import type {
   ArtworkLookupResult,
+  ImportProgress,
   ImportResult,
   LibrarySong,
   PlaybackSnapshot,
@@ -24,6 +24,34 @@ const api = {
 
     import: (): Promise<ImportResult> =>
       ipcRenderer.invoke('library:import'),
+
+    importFolder: (): Promise<ImportResult> =>
+      ipcRenderer.invoke('library:import-folder'),
+
+    // Nhận object File THẬT từ sự kiện thả. Đường dẫn được lấy ở đây (preload) bằng
+    // webUtils — trang web không tự tạo được File trỏ tới ổ đĩa, nên không giả mạo được.
+    importDropped: (files: File[]): Promise<ImportResult> => {
+      const paths = files
+        .map((file) => webUtils.getPathForFile(file))
+        .filter((filePath) => filePath.length > 0)
+
+      return ipcRenderer.invoke('library:import-dropped', paths)
+    },
+
+    // Theo dõi tiến độ import. Trả về hàm huỷ đăng ký.
+    onImportProgress: (listener: (progress: ImportProgress) => void): (() => void) => {
+      const handler = (_: Electron.IpcRendererEvent, progress: ImportProgress): void => listener(progress)
+
+      ipcRenderer.on('library:import-progress', handler)
+
+      return () => {
+        ipcRenderer.removeListener('library:import-progress', handler)
+      }
+    },
+
+    // Đọc lại các file đã bị sửa tag bằng app khác. Trả về các bài thay đổi.
+    refresh: (): Promise<LibrarySong[]> =>
+      ipcRenderer.invoke('library:refresh'),
 
     remove: (filePaths: string[]): Promise<string[]> =>
       ipcRenderer.invoke('library:remove', filePaths),
@@ -79,7 +107,8 @@ const api = {
 // Expose APIs to Renderer
 if (process.contextIsolated) {
   try {
-    contextBridge.exposeInMainWorld('electron', electronAPI)
+    // KHÔNG expose ipcRenderer / electronAPI chung: trang chỉ được gọi đúng các hàm trong `api`.
+    // (Bản scaffold từng expose window.electron.ipcRenderer → trang gọi được MỌI kênh IPC.)
     contextBridge.exposeInMainWorld('api', api)
   } catch (error) {
     console.error('Failed to expose APIs:', error)

@@ -22,7 +22,6 @@
     "lint:fix": "eslint --cache --fix ."
   },
   "dependencies": {
-    "@electron-toolkit/preload": "^3.0.2",
     "@electron-toolkit/utils": "^4.0.0",
     "electron-updater": "^6.8.9",
     "music-metadata": "^13.0.1"

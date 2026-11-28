@@ -63,11 +63,34 @@ export interface StoredSong {
   duration: number | null
   format: string
 
+  albumArtist: string | null
+  trackNumber: number | null
+  discNumber: number | null
+  year: number | null
+  genre: string | null
+
   artworkSource: ArtworkSource
   artworkFile: string | null
   artworkStatus: ArtworkStatus
 
+  // Dấu vết file lúc đọc metadata — đổi thì đọc lại (tag bị sửa bằng app khác).
+  // null = bản ghi cũ trước Phase 5, chưa có → sẽ được đọc lại một lần.
+  fileSize: number | null
+  fileModifiedAt: number | null
+
   addedAt: number
+}
+
+// Kích thước + thời điểm sửa file, dùng để phát hiện file thay đổi
+export interface FileStamp {
+  size: number
+  modifiedAt: number
+}
+
+// Metadata vừa đọc + dấu vết file tại thời điểm đọc
+export interface ScannedSong {
+  metadata: SongMetadata
+  stamp: FileStamp
 }
 
 interface LibraryFile {
@@ -84,6 +107,14 @@ let songs: StoredSong[] = []
 
 function isString(value: unknown): value is string {
   return typeof value === 'string'
+}
+
+function optionalText(value: unknown): string | null {
+  return isString(value) && value.trim() ? value : null
+}
+
+function optionalNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
 // Kiểm tra từng bài đọc từ JSON — file có thể bị hỏng hoặc sửa tay
@@ -136,9 +167,18 @@ function parseStoredSong(value: unknown): StoredSong | null {
     duration,
     format: song.format,
 
+    albumArtist: optionalText(song.albumArtist),
+    trackNumber: optionalNumber(song.trackNumber),
+    discNumber: optionalNumber(song.discNumber),
+    year: optionalNumber(song.year),
+    genre: optionalText(song.genre),
+
     artworkSource,
     artworkFile,
     artworkStatus,
+
+    fileSize: optionalNumber(song.fileSize),
+    fileModifiedAt: optionalNumber(song.fileModifiedAt),
 
     addedAt: typeof song.addedAt === 'number' ? song.addedAt : Date.now()
   }
@@ -329,6 +369,23 @@ export function hasSong(filePath: string): boolean {
   return songs.some((song) => song.filePath === filePath)
 }
 
+// Dấu vết file lúc đọc metadata lần trước (null = chưa có)
+export function getStoredStamp(filePath: string): FileStamp | null {
+  const song = songs.find((item) => item.filePath === filePath)
+
+  if (!song || song.fileSize === null || song.fileModifiedAt === null) {
+    return null
+  }
+
+  return { size: song.fileSize, modifiedAt: song.fileModifiedAt }
+}
+
+export function getStoredSongs(filePaths: string[]): StoredSong[] {
+  const wanted = new Set(filePaths)
+
+  return songs.filter((song) => wanted.has(song.filePath))
+}
+
 // Chuyển dữ liệu lưu trữ thành dạng gửi cho renderer
 export async function toLibrarySongs(
   storedSongs: StoredSong[],
@@ -362,6 +419,12 @@ export async function toLibrarySongs(
         duration: song.duration,
         format: song.format,
 
+        albumArtist: song.albumArtist,
+        trackNumber: song.trackNumber,
+        discNumber: song.discNumber,
+        year: song.year,
+        genre: song.genre,
+
         artworkDataUrl,
         artworkSource: hasArtwork ? song.artworkSource : 'none',
         artworkStatus: hasArtwork
@@ -385,18 +448,46 @@ export async function getLibrarySongs(
 // 7. MUTATIONS
 // ========================================
 
+// Các field lấy thẳng từ metadata (dùng chung cho thêm mới và đọc lại)
+function metadataFields(metadata: SongMetadata, stamp: FileStamp): Pick<
+  StoredSong,
+  'fileName' | 'title' | 'artist' | 'album' | 'duration' | 'format' | 'albumArtist' |
+  'trackNumber' | 'discNumber' | 'year' | 'genre' | 'fileSize' | 'fileModifiedAt'
+> {
+  return {
+    fileName: metadata.fileName,
+    title: metadata.title,
+    artist: metadata.artist,
+    album: metadata.album,
+    duration: metadata.duration,
+    format: metadata.format,
+
+    albumArtist: metadata.albumArtist,
+    trackNumber: metadata.trackNumber,
+    discNumber: metadata.discNumber,
+    year: metadata.year,
+    genre: metadata.genre,
+
+    fileSize: stamp.size,
+    fileModifiedAt: stamp.modifiedAt
+  }
+}
+
 // Thêm bài mới, bỏ qua bài đã có. Trả về những bài thực sự được thêm.
 export async function addSongs(
-  metadataList: SongMetadata[]
+  scanned: ScannedSong[]
 ): Promise<StoredSong[]> {
 
   const added: StoredSong[] = []
+  const known = new Set(songs.map((song) => song.filePath))
 
-  for (const metadata of metadataList) {
+  for (const { metadata, stamp } of scanned) {
 
-    if (hasSong(metadata.filePath) || added.some((song) => song.filePath === metadata.filePath)) {
+    if (known.has(metadata.filePath)) {
       continue
     }
+
+    known.add(metadata.filePath)
 
     // Ảnh nhúng cũng lưu vào cache, để lần sau không phải đọc lại file nhạc
     const artworkFile = metadata.artworkDataUrl
@@ -405,12 +496,7 @@ export async function addSongs(
 
     added.push({
       filePath: metadata.filePath,
-      fileName: metadata.fileName,
-      title: metadata.title,
-      artist: metadata.artist,
-      album: metadata.album,
-      duration: metadata.duration,
-      format: metadata.format,
+      ...metadataFields(metadata, stamp),
 
       artworkSource: artworkFile ? metadata.artworkSource : 'none',
       artworkFile,
@@ -426,6 +512,55 @@ export async function addSongs(
   }
 
   return added
+}
+
+// Cập nhật bài đã có sau khi đọc lại file (tag bị sửa bằng app khác).
+// Ảnh bìa: file có ảnh nhúng → dùng ảnh nhúng; ảnh nhúng bị gỡ khỏi file → bỏ ảnh;
+// ảnh online người dùng đã chọn → giữ nguyên.
+export async function updateScannedSongs(
+  scanned: ScannedSong[]
+): Promise<StoredSong[]> {
+
+  const updated: StoredSong[] = []
+  const replacedArtwork: string[] = []
+
+  for (const { metadata, stamp } of scanned) {
+
+    const song = songs.find((item) => item.filePath === metadata.filePath)
+
+    if (!song) continue
+
+    Object.assign(song, metadataFields(metadata, stamp))
+
+    const previousFile = song.artworkFile
+
+    if (metadata.artworkDataUrl) {
+      const artworkFile = await saveArtwork(metadata.artworkDataUrl)
+
+      if (artworkFile) {
+        song.artworkFile = artworkFile
+        song.artworkSource = 'embedded'
+        song.artworkStatus = 'done'
+      }
+    } else if (song.artworkSource === 'embedded') {
+      song.artworkFile = null
+      song.artworkSource = 'none'
+      song.artworkStatus = 'pending'
+    }
+
+    if (previousFile && previousFile !== song.artworkFile) {
+      replacedArtwork.push(previousFile)
+    }
+
+    updated.push(song)
+  }
+
+  if (updated.length > 0) {
+    await persist()
+    await removeOrphanArtwork(replacedArtwork)
+  }
+
+  return updated
 }
 
 // Gán ảnh bìa cho một bài

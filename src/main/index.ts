@@ -2,6 +2,7 @@
 import {
   app,
   shell,
+  type WebContents,
   BrowserWindow,
   ipcMain,
   dialog,
@@ -21,8 +22,16 @@ import {
 import icon from '../../resources/icon.png?asset'
 
 // Services
-import { getSongMetadata, type SongMetadata } from './services/metadataService'
-import type { ImportResult } from '../shared/types'
+import { getSongMetadata } from './services/metadataService'
+import type { ImportProgress, ImportResult } from '../shared/types'
+
+import {
+  findAudioFiles,
+  getFileStamp,
+  mapWithConcurrency,
+  scanSong,
+  SUPPORTED_AUDIO_EXTENSIONS
+} from './services/scanService'
 
 import { lookupArtwork } from './services/artworkLookupService'
 
@@ -42,17 +51,18 @@ import {
   addSongs,
   getLibrarySongs,
   getStoredFilePaths,
+  getStoredStamp,
   hasSong,
   initLibrary,
   markArtworkNotFound,
   removeSongs,
   setSongArtwork,
-  toLibrarySongs
+  toLibrarySongs,
+  updateScannedSongs,
+  type ScannedSong
 } from './services/libraryService'
 
-const supportedAudioExtensions = new Set([
-  '.mp3', '.wav', '.flac', '.aac', '.m4a', '.ogg'
-])
+const supportedAudioExtensions = SUPPORTED_AUDIO_EXTENSIONS
 const authorizedAudioFiles = new Set<string>()
 const audioSources = new Map<string, string>()
 const audioContentTypes: Record<string, string> = {
@@ -133,6 +143,89 @@ async function authorizeLibraryFiles(): Promise<Set<string>> {
   return available
 }
 
+// ========================================
+// IMPORT
+// ========================================
+
+function emptyImportResult(): ImportResult {
+  return { added: [], skipped: 0, failed: [], truncated: false }
+}
+
+// Gửi tiến độ cho renderer, tối đa ~10 lần/giây (import vài nghìn file không spam IPC)
+function createProgressReporter(sender: WebContents): (progress: ImportProgress, force?: boolean) => void {
+  let lastSent = 0
+
+  return (progress, force = false) => {
+    const now = Date.now()
+
+    if (!force && now - lastSent < 100) return
+
+    lastSent = now
+
+    if (!sender.isDestroyed()) {
+      sender.send('library:import-progress', progress)
+    }
+  }
+}
+
+// Quy trình import chung cho chọn file / chọn thư mục / kéo thả.
+// `selectedPaths` PHẢI đến từ lựa chọn của người dùng (dialog hoặc file thật được thả vào) —
+// mọi file nhạc tìm thấy bên trong sẽ được cấp quyền phát.
+async function importPaths(selectedPaths: string[], sender: WebContents): Promise<ImportResult> {
+
+  const result = emptyImportResult()
+  const report = createProgressReporter(sender)
+
+  // 1. Tìm file nhạc (thư mục → quét đệ quy)
+  report({ phase: 'scanning', done: 0, total: 0 }, true)
+
+  const found = await findAudioFiles(selectedPaths, (count) => {
+    report({ phase: 'scanning', done: count, total: 0 })
+  })
+
+  result.truncated = found.truncated
+  result.failed.push(...found.rejected.map((filePath) => basename(filePath)))
+
+  // 2. Cấp quyền + bỏ bài đã có trong thư viện
+  const newPaths: string[] = []
+  const seen = new Set<string>()
+
+  for (const filePath of found.files) {
+    const authorizedPath = await authorizeAudioFile(filePath)
+
+    if (!authorizedPath) {
+      result.failed.push(basename(filePath))
+    } else if (hasSong(authorizedPath)) {
+      result.skipped++
+    } else if (!seen.has(authorizedPath)) {
+      seen.add(authorizedPath)
+      newPaths.push(authorizedPath)
+    }
+  }
+
+  // 3. Đọc metadata — một file hỏng không làm hỏng cả lượt import
+  report({ phase: 'reading', done: 0, total: newPaths.length }, true)
+
+  const scanResults = await mapWithConcurrency(newPaths, scanSong, (done) => {
+    report({ phase: 'reading', done, total: newPaths.length })
+  })
+
+  const scanned = scanResults.flatMap((item, index): ScannedSong[] => {
+    if (item.status === 'fulfilled') return [item.value]
+
+    console.error('Cannot read metadata:', newPaths[index], item.reason)
+    result.failed.push(basename(newPaths[index]))
+    return []
+  })
+
+  // 4. Lưu vào thư viện
+  const added = await addSongs(scanned)
+
+  result.added = await toLibrarySongs(added, () => true)
+
+  return result
+}
+
 // Renderer chỉ được thao tác trên bài đã có trong thư viện
 function assertLibraryPath(filePath: unknown): string {
   if (typeof filePath !== 'string' || !hasSong(filePath)) {
@@ -184,6 +277,12 @@ function createWindow(): void {
 
   window.on('closed', () => {
     if (mainWindow === window) mainWindow = null
+  })
+
+  // Thả file vào cửa sổ mặc định sẽ ĐIỀU HƯỚNG sang file đó (mất app). Renderer đã chặn
+  // sự kiện drop, đây là lớp chặn thứ hai: trang không bao giờ được rời khỏi app.
+  window.webContents.on('will-navigate', (event) => {
+    event.preventDefault()
   })
 
   window.webContents.setWindowOpenHandler((details) => {
@@ -318,79 +417,90 @@ app.whenReady().then(async () => {
     return await getLibrarySongs((filePath) => available.has(filePath))
   })
 
-  // Chọn file qua dialog → đọc metadata → thêm vào thư viện
-  // Trả về những bài MỚI được thêm (bài đã có thì bỏ qua)
-  ipcMain.handle('library:import', async () => {
+  // Chọn FILE qua dialog → import
+  ipcMain.handle('library:import', async (event) => {
 
     const result = await dialog.showOpenDialog({
       title: 'Select Music Files',
-
-      properties: [
-        'openFile',
-        'multiSelections'
-      ],
-
+      properties: ['openFile', 'multiSelections'],
       filters: [
         {
           name: 'Audio Files',
-          extensions: [
-            'mp3',
-            'wav',
-            'flac',
-            'aac',
-            'm4a',
-            'ogg'
-          ]
+          extensions: [...SUPPORTED_AUDIO_EXTENSIONS].map((extension) => extension.slice(1))
         }
       ]
     })
 
-    const importResult: ImportResult = {
-      added: [],
-      skipped: 0,
-      failed: []
+    return result.canceled
+      ? emptyImportResult()
+      : await importPaths(result.filePaths, event.sender)
+  })
+
+  // Chọn THƯ MỤC qua dialog → quét đệ quy → import
+  ipcMain.handle('library:import-folder', async (event) => {
+
+    const result = await dialog.showOpenDialog({
+      title: 'Select Music Folders',
+      properties: ['openDirectory', 'multiSelections']
+    })
+
+    return result.canceled
+      ? emptyImportResult()
+      : await importPaths(result.filePaths, event.sender)
+  })
+
+  // Kéo thả file / thư mục vào cửa sổ.
+  // Đường dẫn do PRELOAD lấy từ object File thật bằng webUtils.getPathForFile —
+  // trang web không tự tạo được File trỏ tới ổ đĩa, nên đây vẫn là lựa chọn của người dùng.
+  ipcMain.handle('library:import-dropped', async (event, paths: unknown) => {
+
+    if (
+      !Array.isArray(paths) ||
+      paths.length > 10_000 ||
+      !paths.every((item) => typeof item === 'string' && item.length > 0)
+    ) {
+      throw new Error('Invalid dropped files')
     }
 
-    if (result.canceled) {
-      return importResult
-    }
+    return await importPaths(paths, event.sender)
+  })
 
-    // 1. Cấp quyền cho file người dùng vừa chọn
-    const newPaths: string[] = []
+  // Đọc lại metadata của những file đã bị sửa (so kích thước + thời điểm sửa).
+  // Trả về các bài đã thay đổi.
+  ipcMain.handle('library:refresh', async () => {
 
-    for (const selectedPath of result.filePaths) {
-      const authorizedPath = await authorizeAudioFile(selectedPath)
+    const available = await authorizeLibraryFiles()
 
-      if (!authorizedPath) {
-        importResult.failed.push(basename(selectedPath))
-      } else if (hasSong(authorizedPath)) {
-        importResult.skipped++
-      } else if (!newPaths.includes(authorizedPath)) {
-        newPaths.push(authorizedPath)
+    // 1. Tìm file thay đổi (hoặc bản ghi cũ chưa có dấu vết)
+    const changed: string[] = []
+
+    await mapWithConcurrency([...available], async (filePath) => {
+      const stored = getStoredStamp(filePath)
+      const current = await getFileStamp(filePath)
+
+      if (!stored || stored.size !== current.size || stored.modifiedAt !== current.modifiedAt) {
+        changed.push(filePath)
       }
+    })
+
+    if (changed.length === 0) {
+      return []
     }
 
-    // 2. Đọc metadata — một file hỏng không làm hỏng cả lượt import
-    const metadataResults = await Promise.allSettled(
-      newPaths.map((filePath) => getSongMetadata(filePath))
-    )
+    // 2. Đọc lại
+    const results = await mapWithConcurrency(changed, scanSong)
 
-    const metadataList = metadataResults.flatMap((item, index): SongMetadata[] => {
-      if (item.status === 'fulfilled') {
-        return [item.value]
-      }
+    const scanned = results.flatMap((item, index): ScannedSong[] => {
+      if (item.status === 'fulfilled') return [item.value]
 
-      console.error('Cannot read metadata:', newPaths[index], item.reason)
-      importResult.failed.push(basename(newPaths[index]))
+      console.error('Cannot re-read metadata:', changed[index], item.reason)
       return []
     })
 
-    // 3. Lưu vào thư viện
-    const added = await addSongs(metadataList)
+    // 3. Lưu và trả về
+    const updated = await updateScannedSongs(scanned)
 
-    importResult.added = await toLibrarySongs(added, () => true)
-
-    return importResult
+    return await toLibrarySongs(updated, (filePath) => available.has(filePath))
   })
 
   // Xoá bài khỏi thư viện — file nhạc trên ổ đĩa KHÔNG bị xoá

@@ -132,3 +132,43 @@ export function DragHandleIcon(props: IconProps): React.JSX.Element {
     </Svg>
   )
 }
+
+export function AlbumIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Svg {...props}>
+      <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 2a7 7 0 1 1 0 14 7 7 0 0 1 0-14Zm0 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z" />
+    </Svg>
+  )
+}
+
+export function ArtistIcon(props: IconProps): React.JSX.Element {
+  return (
+    <Svg {...props}>
+      <path d="M12 3a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5ZM4 20c0-3.6 3.6-6 8-6s8 2.4 8 6v1h-2v-1c0-2.2-2.6-4-6-4s-6 1.8-6 4v1H4Z" />
+    </Svg>
+  )
+}
+
+export function SearchIcon(props: IconProps): React.JSX.Element {
+  return <Svg {...props}><path d="M10.5 3a7.5 7.5 0 0 1 5.96 12.05l4.25 4.24-1.42 1.42-4.24-4.25A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z" /></Svg>
+}
+
+export function BackIcon(props: IconProps): React.JSX.Element {
+  return <Svg {...props}><path d="M15.4 4.6 16.8 6l-6 6 6 6-1.4 1.4L8 12z" /></Svg>
+}
+
+export function ChevronDownIcon(props: IconProps): React.JSX.Element {
+  return <Svg {...props}><path d="m6 9.4 1.4-1.4 4.6 4.6 4.6-4.6L18 9.4l-6 6z" /></Svg>
+}
+
+export function SortAscendingIcon(props: IconProps): React.JSX.Element {
+  return <Svg {...props}><path d="M7 4 3 8.5h3V20h2V8.5h3zM13 6h8v2h-8zM13 11h6v2h-6zM13 16h4v2h-4z" /></Svg>
+}
+
+export function SortDescendingIcon(props: IconProps): React.JSX.Element {
+  return <Svg {...props}><path d="m7 20-4-4.5h3V4h2v11.5h3zM13 6h4v2h-4zM13 11h6v2h-6zM13 16h8v2h-8z" /></Svg>
+}
+
+export function FolderIcon(props: IconProps): React.JSX.Element {
+  return <Svg {...props}><path d="M3 5h6.6l2 2H21v12H3zm2 2v10h14V9h-8.2l-2-2z" /></Svg>
+}

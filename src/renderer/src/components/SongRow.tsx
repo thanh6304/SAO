@@ -2,6 +2,7 @@ import { memo } from 'react'
 
 import type { LibraryItem } from '../types'
 import { formatDuration } from '../utils/format'
+import { displayAlbum, displayArtist } from '../utils/library'
 import ArtworkThumb from './ArtworkThumb'
 import { MoreIcon, PlayIcon, WarningIcon } from './icons'
 
@@ -12,7 +13,10 @@ import { MoreIcon, PlayIcon, WarningIcon } from './icons'
 
 interface SongRowProps {
   song: LibraryItem
-  index: number
+
+  // Số hiển thị ở cột đầu: số thứ tự trong danh sách, hoặc số track trong album
+  number: string
+  showAlbum: boolean
   isCurrent: boolean
   isPlaying: boolean
 
@@ -29,7 +33,8 @@ function stop(event: React.SyntheticEvent): void {
 
 function SongRow({
   song,
-  index,
+  number,
+  showAlbum,
   isCurrent,
   isPlaying,
   onToggle,
@@ -85,7 +90,7 @@ function SongRow({
           </span>
         ) : (
           <>
-            <span className="song-row__number">{index + 1}</span>
+            <span className="song-row__number">{number}</span>
             {song.available && <PlayIcon size={16} className="song-row__play" />}
           </>
         )}
@@ -103,7 +108,7 @@ function SongRow({
 
         <span className="song-row__sub">
           {song.available ? (
-            song.artist
+            displayArtist(song.artist)
           ) : (
             <span className="text-danger">
               <WarningIcon size={13} /> File not found
@@ -140,7 +145,7 @@ function SongRow({
         </span>
       </span>
 
-      <span className="song-row__album">{song.album}</span>
+      {showAlbum && <span className="song-row__album">{displayAlbum(song.album)}</span>}
 
       <span className="song-row__duration">{formatDuration(song.duration)}</span>
 

@@ -22,6 +22,13 @@ export interface SongMetadata {
   duration: number | null
   format: string
 
+  // Tag bổ sung (Phase 5). null = file không có tag này.
+  albumArtist: string | null
+  trackNumber: number | null
+  discNumber: number | null
+  year: number | null
+  genre: string | null
+
   artworkDataUrl: string | null
   artworkSource: ArtworkSource
 }
@@ -87,6 +94,9 @@ export interface ImportResult {
 
   // Tên file không đọc được (hỏng, sai định dạng, không còn tồn tại)
   failed: string[]
+
+  // Dừng sớm vì quá nhiều file (giới hạn trong scanService)
+  truncated: boolean
 }
 
 // ========================================
@@ -110,6 +120,9 @@ export interface PlaybackSnapshot {
   anchor: string | null
   upNext: string[]
   shuffledOrder: string[] | null
+
+  // Danh sách đang xem lúc bấm phát (album, kết quả tìm kiếm...). null = cả thư viện.
+  context: string[] | null
 }
 
 // Trạng thái player gửi cho main (nút taskbar, tiêu đề cửa sổ)
@@ -124,3 +137,11 @@ export interface PlayerStatus {
 
 // Lệnh main gửi cho renderer (bấm nút trên taskbar)
 export type PlayerCommand = 'toggle' | 'previous' | 'next'
+
+// Tiến độ import (main → renderer)
+export interface ImportProgress {
+  // Giai đoạn: quét thư mục tìm file nhạc / đọc metadata
+  phase: 'scanning' | 'reading'
+  done: number
+  total: number
+}

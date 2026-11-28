@@ -2,6 +2,7 @@ import { useAudioValue } from '../hooks/useAudioValue'
 import type { Player } from '../hooks/usePlayer'
 import { audioService } from '../services/audioService'
 import { formatDuration } from '../utils/format'
+import { displayArtist } from '../utils/library'
 import ArtworkThumb from './ArtworkThumb'
 import {
   MutedIcon,
@@ -122,7 +123,7 @@ function PlayerBar({ player, queueOpen, onToggleQueue }: PlayerBarProps): React.
           {player.error && hasSong ? (
             <div className="player-bar__artist text-danger" role="alert">{player.error}</div>
           ) : (
-            <div className="player-bar__artist">{song?.artist ?? 'Pick a song to start listening'}</div>
+            <div className="player-bar__artist">{song ? displayArtist(song.artist) : 'Pick a song to start listening'}</div>
           )}
         </div>
       </div>

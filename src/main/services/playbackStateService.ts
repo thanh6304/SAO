@@ -66,6 +66,11 @@ export function parsePlaybackSnapshot(value: unknown): PlaybackSnapshot | null {
     ? null
     : parsePathList(data.shuffledOrder)
 
+  // Thiếu (file lưu trước Phase 5) hoặc không hợp lệ → null = cả thư viện
+  const context = Array.isArray(data.context)
+    ? parsePathList(data.context)
+    : null
+
   return {
     current: isPath(data.current) ? data.current : null,
     position: clamp(data.position, 0, 7 * 24 * 3600, 0),
@@ -78,7 +83,8 @@ export function parsePlaybackSnapshot(value: unknown): PlaybackSnapshot | null {
 
     anchor: isPath(data.anchor) ? data.anchor : null,
     upNext,
-    shuffledOrder
+    shuffledOrder,
+    context
   }
 }
 

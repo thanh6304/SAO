@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import type { ArtworkOption, LibrarySong } from '../../../shared/types'
+import type { ArtworkOption, ImportProgress, ImportResult, LibrarySong } from '../../../shared/types'
 import type { LibraryItem, Notify } from '../types'
 
 // ========================================
@@ -37,7 +37,12 @@ export interface Library {
   loaded: boolean
   importing: boolean
 
-  importMusic: () => Promise<void>
+  // Tiến độ lượt import đang chạy (null = không import)
+  importProgress: ImportProgress | null
+
+  importFiles: () => Promise<void>
+  importFolder: () => Promise<void>
+  importDropped: (files: File[]) => Promise<void>
   removeSong: (filePath: string) => Promise<boolean>
 
   findArtwork: (filePath: string) => Promise<void>
@@ -49,6 +54,12 @@ export function useLibrary(notify: Notify): Library {
   const [songs, setSongs] = useState<LibraryItem[]>([])
   const [loaded, setLoaded] = useState(false)
   const [importing, setImporting] = useState(false)
+  const [importProgress, setImportProgress] = useState<ImportProgress | null>(null)
+
+  // Một lượt import tại một thời điểm (bấm liên tục / vừa kéo thả vừa bấm nút)
+  const importingRef = useRef(false)
+
+  useEffect(() => window.api.library.onImportProgress(setImportProgress), [])
 
   // Giữ notify mới nhất mà không làm thay đổi tham chiếu các callback bên dưới
   const notifyRef = useRef(notify)
@@ -165,6 +176,29 @@ export function useLibrary(notify: Notify): Library {
 
         // Tiếp tục tìm ảnh cho bài còn dang dở từ lần trước
         items.filter(needsArtworkLookup).forEach((song) => void findArtwork(song.filePath))
+
+        // Sau đó, ở nền: đọc lại các file bị sửa tag bằng app khác
+        return window.api.library.refresh().then((updated) => {
+          if (cancelled || updated.length === 0) return
+
+          const updates = new Map(updated.map((song) => [song.filePath, song]))
+
+          setSongs((currentSongs) =>
+            currentSongs.map((song) => {
+              const fresh = updates.get(song.filePath)
+
+              if (!fresh) return song
+
+              // Giữ trạng thái tìm ảnh đang dở nếu file vẫn chưa có ảnh
+              return fresh.artworkDataUrl
+                ? toLibraryItem(fresh)
+                : { ...toLibraryItem(fresh), artworkLookup: song.artworkLookup, artworkOptions: song.artworkOptions }
+            })
+          )
+        }).catch((error) => {
+          // Thư viện đã tải xong — lỗi đọc lại không đáng làm phiền người dùng
+          console.error('Cannot refresh library metadata:', error)
+        })
       })
       .catch((error) => {
         console.error('Cannot load library:', error)
@@ -184,36 +218,72 @@ export function useLibrary(notify: Notify): Library {
   // 5. IMPORT & REMOVE
   // ========================================
 
-  const importMusic = useCallback(async (): Promise<void> => {
-    try {
-      setImporting(true)
-
-      // Main mở dialog, đọc metadata và lưu vào thư viện
-      const result = await window.api.library.import()
-      const added = result.added.map(toLibraryItem)
-
-      // Hiện bài ngay, không chờ ảnh online
-      setSongs((currentSongs) => [...currentSongs, ...added])
-
-      // Tìm ảnh online ở nền cho bài thiếu ảnh
-      added.filter(needsArtworkLookup).forEach((song) => void findArtwork(song.filePath))
-
-      if (result.failed.length > 0) {
-        notifyRef.current(
-          `${result.failed.length} file(s) could not be read: ${formatFileList(result.failed)}`
-        )
+  // Chạy một lượt import (chọn file / chọn thư mục / kéo thả) và báo kết quả
+  const runImport = useCallback(
+    async (start: () => Promise<ImportResult>): Promise<void> => {
+      if (importingRef.current) {
+        notifyRef.current('An import is already running.', 'info')
+        return
       }
 
-      if (result.skipped > 0 && added.length === 0 && result.failed.length === 0) {
-        notifyRef.current('Those songs are already in your library.', 'info')
+      importingRef.current = true
+
+      try {
+        setImporting(true)
+
+        // Main đọc metadata và lưu vào thư viện
+        const result = await start()
+        const added = result.added.map(toLibraryItem)
+
+        // Hiện bài ngay, không chờ ảnh online
+        setSongs((currentSongs) => [...currentSongs, ...added])
+
+        // Tìm ảnh online ở nền cho bài thiếu ảnh
+        added.filter(needsArtworkLookup).forEach((song) => void findArtwork(song.filePath))
+
+        if (added.length > 1) {
+          notifyRef.current(`Added ${added.length} songs to your library.`, 'info')
+        }
+
+        if (result.failed.length > 0) {
+          notifyRef.current(
+            `${result.failed.length} file(s) could not be imported: ${formatFileList(result.failed)}`
+          )
+        }
+
+        if (result.truncated) {
+          notifyRef.current('That folder has too many files — only the first 50,000 were imported.')
+        }
+
+        if (result.skipped > 0 && added.length === 0 && result.failed.length === 0) {
+          notifyRef.current('Those songs are already in your library.', 'info')
+        }
+      } catch (error) {
+        console.error('Import music failed:', error)
+        notifyRef.current('Import failed. Please try again.')
+      } finally {
+        importingRef.current = false
+        setImporting(false)
+        setImportProgress(null)
       }
-    } catch (error) {
-      console.error('Import music failed:', error)
-      notifyRef.current('Import failed. Please try again.')
-    } finally {
-      setImporting(false)
-    }
-  }, [findArtwork])
+    },
+    [findArtwork]
+  )
+
+  const importFiles = useCallback(
+    () => runImport(() => window.api.library.import()),
+    [runImport]
+  )
+
+  const importFolder = useCallback(
+    () => runImport(() => window.api.library.importFolder()),
+    [runImport]
+  )
+
+  const importDropped = useCallback(
+    (files: File[]) => runImport(() => window.api.library.importDropped(files)),
+    [runImport]
+  )
 
   // Xoá bài khỏi thư viện (không xoá file trên ổ đĩa)
   const removeSong = useCallback(async (filePath: string): Promise<boolean> => {
@@ -236,7 +306,10 @@ export function useLibrary(notify: Notify): Library {
     songs,
     loaded,
     importing,
-    importMusic,
+    importProgress,
+    importFiles,
+    importFolder,
+    importDropped,
     removeSong,
     findArtwork,
     selectArtwork,

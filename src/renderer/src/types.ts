@@ -23,3 +23,11 @@ export interface LibraryItem extends LibrarySong {
 export type ToastTone = 'error' | 'info'
 
 export type Notify = (message: string, tone?: ToastTone) => void
+
+// Màn hình đang xem
+export type View =
+  | { name: 'songs' }
+  | { name: 'albums' }
+  | { name: 'album'; key: string }
+  | { name: 'artists' }
+  | { name: 'artist'; artist: string }

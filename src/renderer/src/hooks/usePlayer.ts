@@ -49,9 +49,14 @@ export interface Player {
   upNext: QueueEntry[]
   upcoming: LibraryItem[]
 
-  playSong: (song: LibraryItem) => Promise<void>
-  toggleSong: (song: LibraryItem) => Promise<void>
+  // `context`: danh sách đang hiển thị (album, kết quả tìm kiếm...). Bỏ trống = cả thư viện.
+  playSong: (song: LibraryItem, context?: string[] | null) => Promise<void>
+  toggleSong: (song: LibraryItem, context?: string[] | null) => Promise<void>
   togglePlayback: () => Promise<void>
+
+  // Nút "Play" / "Shuffle" của album, nghệ sĩ, danh sách: phát cả danh sách làm ngữ cảnh.
+  // shuffle = true → bật shuffle rồi bắt đầu từ một bài ngẫu nhiên.
+  playAll: (songs: LibraryItem[], shuffle?: boolean) => void
   playPrevious: () => void
   playNext: () => void
   stop: () => void
@@ -168,10 +173,10 @@ export function usePlayer(
   // ========================================
 
   const playSong = useCallback(
-    async (song: LibraryItem): Promise<void> => {
+    async (song: LibraryItem, context: string[] | null = null): Promise<void> => {
       if (!song.available) return
 
-      const next = Q.startFrom(queueRef.current, getLibrary().paths, song.filePath)
+      const next = Q.startFrom(queueRef.current, getLibrary().paths, song.filePath, undefined, context)
 
       setQueue(next)
       await startPlayback(song.filePath)
@@ -201,15 +206,39 @@ export function usePlayer(
 
   // Bấm vào bài đang phát = play / pause, bấm bài khác = phát bài đó
   const toggleSong = useCallback(
-    async (song: LibraryItem): Promise<void> => {
+    async (song: LibraryItem, context: string[] | null = null): Promise<void> => {
       if (song.filePath === queueRef.current.current && audioService.getSnapshot().status !== 'idle') {
         await togglePlayback()
         return
       }
 
-      await playSong(song)
+      await playSong(song, context)
     },
     [playSong, togglePlayback]
+  )
+
+  const playAll = useCallback(
+    (songs: LibraryItem[], shuffle = false): void => {
+      const playable = songs.filter((song) => song.available)
+
+      if (playable.length === 0) return
+
+      const shuffled = shuffle || queueRef.current.shuffle
+      const first = shuffled
+        ? playable[Math.floor(Math.random() * playable.length)]
+        : playable[0]
+
+      const next = Q.startFrom(
+        { ...queueRef.current, shuffle: shuffled },
+        getLibrary().paths,
+        first.filePath,
+        undefined,
+        songs.map((song) => song.filePath)
+      )
+
+      goTo(next)
+    },
+    [getLibrary, goTo]
   )
 
   const stop = useCallback((): void => {
@@ -366,7 +395,8 @@ export function usePlayer(
       repeat: state.repeat,
       anchor: state.anchor,
       upNext: state.upNext,
-      shuffledOrder: state.shuffledOrder
+      shuffledOrder: state.shuffledOrder,
+      context: state.context
     }
   }, [])
 
@@ -397,7 +427,8 @@ export function usePlayer(
             upNext: snapshot.upNext,
             shuffle: snapshot.shuffle,
             repeat: snapshot.repeat,
-            shuffledOrder: snapshot.shuffledOrder
+            shuffledOrder: snapshot.shuffledOrder,
+            context: snapshot.context
           },
           paths,
           paths
@@ -539,6 +570,7 @@ export function usePlayer(
     playSong,
     toggleSong,
     togglePlayback,
+    playAll,
     playPrevious,
     playNext,
     stop,

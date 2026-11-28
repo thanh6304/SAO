@@ -15,6 +15,8 @@ import type { Player } from './usePlayer'
 //   S              Shuffle
 //   R              Repeat (off → all → one)
 //   Q              Mở / đóng hàng đợi
+//   Ctrl + F       Tìm kiếm
+//   Alt + ←        Quay lại (xử lý trong App)
 
 export const SHORTCUTS: Array<{ keys: string; action: string }> = [
   { keys: 'Space', action: 'Play / Pause' },
@@ -24,7 +26,9 @@ export const SHORTCUTS: Array<{ keys: string; action: string }> = [
   { keys: 'M', action: 'Mute' },
   { keys: 'S', action: 'Shuffle' },
   { keys: 'R', action: 'Repeat' },
-  { keys: 'Q', action: 'Show queue' }
+  { keys: 'Q', action: 'Show queue' },
+  { keys: 'Ctrl + F', action: 'Search' },
+  { keys: 'Alt + ←', action: 'Back' }
 ]
 
 const SEEK_STEP_SECONDS = 5
@@ -45,18 +49,34 @@ function isActivatable(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.closest('button, [role="button"], a') !== null
 }
 
-export function useKeyboardShortcuts(player: Player, onToggleQueue: () => void): void {
+interface ShortcutActions {
+  toggleQueue: () => void
+  focusSearch: () => void
+}
+
+export function useKeyboardShortcuts(player: Player, actions: ShortcutActions): void {
   const playerRef = useRef(player)
-  const onToggleQueueRef = useRef(onToggleQueue)
+  const actionsRef = useRef(actions)
 
   useEffect(() => {
     playerRef.current = player
-    onToggleQueueRef.current = onToggleQueue
-  }, [player, onToggleQueue])
+    actionsRef.current = actions
+  }, [player, actions])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented || event.altKey || event.metaKey || isTypingTarget(event.target)) {
+      if (event.defaultPrevented || event.altKey || event.metaKey) {
+        return
+      }
+
+      // Ctrl+F dùng được cả khi đang ở trong ô nhập
+      if (event.ctrlKey && event.key.toLowerCase() === 'f') {
+        event.preventDefault()
+        actionsRef.current.focusSearch()
+        return
+      }
+
+      if (isTypingTarget(event.target)) {
         return
       }
 
@@ -106,7 +126,7 @@ export function useKeyboardShortcuts(player: Player, onToggleQueue: () => void):
               break
 
             case 'q':
-              run(() => onToggleQueueRef.current())
+              run(() => actionsRef.current.toggleQueue())
               break
           }
       }
