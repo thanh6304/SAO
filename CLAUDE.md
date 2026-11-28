@@ -618,7 +618,7 @@ Thiếu tính năng này thì mọi thao tác trên thư viện lớn phải l�
 - [x] Màn hình "đang phát" toàn màn hình (ảnh bìa lớn, lời bài hát)
 - [x] Thông báo Windows khi đổi bài, thu nhỏ xuống khay hệ thống
 - [x] Đổi nơi lưu dữ liệu trong Cài đặt
-- [ ] **Kiểm tra tay** (bản cài đặt): thông báo Windows hiện thật; biểu tượng và menu khay; toàn màn hình;
+- [x] **Kiểm tra tay** (người dùng xác nhận đạt 2026-11-29, bản cài đặt): thông báo Windows hiện thật; biểu tượng và menu khay; toàn màn hình;
       lời với file nhạc thật; đổi nơi lưu sang ổ khác rồi mở lại; rút ổ đó và mở app (phải hỏi)
 
 ### Để sau (chưa xếp phase)
