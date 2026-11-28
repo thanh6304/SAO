@@ -246,32 +246,66 @@ Dự án có **house style riêng** — code viết thưa và có nhịp, hãy v
 - [x] Lưu kết quả tìm ảnh online / lựa chọn của người dùng
 - [x] **Kiểm tra tay trên UI**: import → đóng app → mở lại; đổi tên 1 file rồi mở lại — người dùng xác nhận đạt 2026-11-28
 
-### Phase 3 — Refactor UI
+### Phase 3 — Refactor UI + layout mới
 
-- [ ] Tách `App.tsx` thành `PlayerBar`, `SongList`, `SongRow`, `ArtworkPicker`,
-      `LibraryToolbar`
-- [ ] Inline style → CSS file / CSS modules theo theme SAO (đã có `wavy-lines.svg`)
-- [ ] Fix re-render: `timeupdate` đang bắn state ~4 lần/giây làm re-render cả cây —
-      tách `currentTime` ra hook riêng
-- [ ] Now-playing bar cố định dưới cùng, thay vì control nhúng trong từng row
+Nền móng cho mọi phase sau: các view Album / Artist / Playlist cần có chỗ đặt.
 
-### Phase 4 — Tính năng nghe nhạc
+- [ ] Layout 3 vùng: sidebar điều hướng · nội dung chính · now-playing bar cố định dưới cùng
+- [ ] Tách `App.tsx` thành component: `Sidebar`, `SongList`, `SongRow`, `PlayerBar`,
+      `LibraryToolbar`, `ArtworkPicker`
+- [ ] Tách state ra hook: `useLibrary` (thư viện + tìm ảnh), `usePlayer` (phát nhạc)
+- [ ] Inline style → CSS theo theme SAO, dùng CSS variables cho bảng màu
+- [ ] Fix re-render: `timeupdate` bắn state ~4 lần/giây làm re-render cả danh sách —
+      chỉ `PlayerBar` được subscribe thời gian phát
+- [ ] Danh sách bài dạng bảng gọn (ảnh nhỏ · title · artist · album · thời lượng)
+      thay cho card lớn
+- [ ] Hiện lỗi cho người dùng (toast) thay vì chỉ `console.error`
 
-- [ ] Queue thật (hiện prev/next chỉ là index trong mảng `songs`)
+### Phase 4 — Phát nhạc đầy đủ
+
+- [ ] Hàng đợi thật: "Play next", "Add to queue", xem / sắp xếp lại hàng đợi
+      (hiện prev/next chỉ là index trong mảng `songs`)
 - [ ] Shuffle, repeat one / repeat all
-- [ ] Search + sort theo title / artist / album / duration
-- [ ] Media key hệ thống + SMTC trên Windows (thumbar buttons)
-- [ ] Drag & drop file vào cửa sổ; import cả folder (quét đệ quy)
+- [ ] "Previous" quay về đầu bài nếu đã phát > 3 giây
+- [ ] Nhớ trạng thái khi mở lại app: bài đang phát, vị trí, âm lượng, hàng đợi, shuffle/repeat
+- [ ] Phím tắt trong app (Space, ←/→ tua, Ctrl+←/→ đổi bài…)
+- [ ] Phím media hệ thống + SMTC trên Windows + nút thumbar trên taskbar
 
-### Phase 5 — Chất lượng & phát hành
+### Phase 5 — Duyệt & import
 
-- [ ] Vitest cho `artworkMatchingService` (pure function, chỗ đáng test nhất)
+- [ ] Đọc thêm tag: track number, disc number, year, genre, album artist
+- [ ] Tìm kiếm (title / artist / album) + sắp xếp
+- [ ] View Albums (lưới ảnh bìa → danh sách bài theo thứ tự track) và Artists
+- [ ] Import cả thư mục (quét đệ quy) + kéo thả file / thư mục vào cửa sổ
+- [ ] Làm mới metadata khi file nhạc bị sửa tag bên ngoài
+
+### Phase 6 — Playlist
+
+- [ ] Tạo / đổi tên / xoá playlist; thêm / bỏ / sắp xếp lại bài
+- [ ] Yêu thích (Liked songs)
+- [ ] Nghe gần đây + đếm số lần phát
+- [ ] Lưu playlist trong userData (main sở hữu, giống library — xem mục 4)
+- [ ] (Tuỳ chọn) Import / export M3U
+
+### Phase 7 — Chất lượng & phát hành
+
+- [ ] Vitest cho `artworkMatchingService` và `libraryService` (đã có kịch bản test tạm,
+      chuyển vào repo)
 - [x] Fix revoke `audioSources` khi đổi bài
+- [ ] Hiệu năng thư viện lớn: virtualized list, ảnh bìa qua protocol `sao-artwork://`
+      thay vì base64 (Bug #2 mục 6)
+- [ ] Kiểm chứng codec: m4a ALAC, các file lỗi / codec lạ
 - [ ] Icon + branding thật, sửa `appId` / `productName` trong `electron-builder.yml`
       (đang là `com.electron.app` / `music-app` mặc định)
 - [ ] Test `npm run build:win` ra installer chạy được
 - [ ] Quyết định có dùng `electron-updater` hay không — `publish.url` hiện trỏ
       `https://example.com/auto-updates`, là placeholder
+
+### Để sau (chưa xếp phase)
+
+Lời bài hát (nhúng / `.lrc` đồng bộ), now-playing toàn màn hình, equalizer, crossfade,
+gapless, tốc độ phát, sửa tag, theo dõi thư mục nhạc, tìm lại file bị mất, tray / mini
+player, trang cài đặt.
 
 ---
 
